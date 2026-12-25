@@ -75,6 +75,8 @@ import type { CrawlContext, Crawler, UrlProbeResult } from "./crawler/common";
 import type { ParseSubprocessOutput } from "./utils/html/parseHtmlSubprocessIpc";
 import { CAPTURED_ASSETS, crawlLogger, span, traced } from "./crawler/common";
 import { localCrawler } from "./crawler/localCrawler";
+import type { ParseProviderResult } from "./crawler/parseProviders";
+import { resolveParseProvider } from "./crawler/parseProviders";
 import { remoteCrawler } from "./crawler/remoteCrawler";
 import {
   bookmarkCrawlLatencyHistogram,
@@ -282,6 +284,7 @@ async function runCrawler(
     pdfAssetId: oldPdfAssetId,
     imageAssetId: oldImageAssetId,
     fullPageArchiveAssetId: oldFullPageArchiveAssetId,
+    videoAssetId: oldVideoAssetId,
     contentAssetId: oldContentAssetId,
     precrawledArchiveAssetId,
     probeMetadataAt,
@@ -342,6 +345,33 @@ async function runCrawler(
       numRetriesLeft,
     });
     return { status: "completed" };
+  }
+
+  if (!precrawledArchiveAssetId) {
+    const parseProvider = resolveParseProvider(url);
+    if (parseProvider) {
+      setSpanAttributes({
+        "crawler.provider.id": parseProvider.provider.id,
+        "crawler.provider.rule_id": parseProvider.rule.id,
+      });
+      log.info(
+        `Using parse provider "${parseProvider.provider.id}" (rule "${parseProvider.rule.id}") for ${truncateUrl(url)}`,
+      );
+
+      const result = await raceWith(
+        parseProvider.provider.fetchBasic(ctx),
+        abortRace(ctx.abortSignal),
+      );
+      job.abortSignal.throwIfAborted();
+
+      await persistParseProviderResult(ctx, result, {
+        imageAssetId: oldImageAssetId,
+        contentAssetId: oldContentAssetId,
+        videoAssetId: oldVideoAssetId,
+      });
+      await enqueuePostCrawlJobs(ctx, job, { skipVideoDownload: true });
+      return { status: "completed" };
+    }
   }
 
   if (precrawledArchiveAssetId) {
@@ -436,6 +466,231 @@ async function runCrawler(
   }
 
   return { status: "completed" };
+}
+
+/**
+ * Applies a provider's normalized basic result to the bookmark. This keeps the
+ * provider contract independent of Drizzle and the asset store, while still
+ * giving provider-backed bookmarks the same metadata/asset lifecycle as the
+ * generic crawler.
+ */
+async function persistParseProviderResult(
+  ctx: CrawlContext,
+  result: ParseProviderResult,
+  oldAssets: {
+    imageAssetId?: string;
+    contentAssetId?: string;
+    videoAssetId?: string;
+  },
+): Promise<void> {
+  const { bookmarkId, userId, abortSignal, log } = ctx;
+  abortSignal.throwIfAborted();
+
+  const providerAssets = result.assets ?? [];
+  const seenKinds = new Set<string>();
+  for (const asset of providerAssets) {
+    if (seenKinds.has(asset.kind)) {
+      throw new Error(
+        `Parse provider returned more than one "${asset.kind}" asset`,
+      );
+    }
+    seenKinds.add(asset.kind);
+  }
+
+  const maxAssetBytes = serverConfig.maxAssetSizeMb * 1024 * 1024;
+  const createdAssetIds: string[] = [];
+  let bannerAsset: {
+    assetId: string;
+    contentType: string;
+    size: number;
+  } | null = null;
+  let videoAsset: {
+    assetId: string;
+    contentType: string;
+    fileName: string;
+    size: number;
+  } | null = null;
+
+  try {
+    const providedBanner = providerAssets.find(
+      (asset) => asset.kind === "bannerImage",
+    );
+    if (providedBanner) {
+      if (providedBanner.data.byteLength > maxAssetBytes) {
+        log.warn(
+          `Skipping provider banner image: ${providedBanner.data.byteLength} bytes exceeds the ${serverConfig.maxAssetSizeMb}MB asset limit`,
+        );
+      } else {
+        const assetId = await saveBufferAsset(
+          ctx,
+          "provider banner image",
+          providedBanner.data,
+          {
+            contentType: providedBanner.contentType,
+            fileName: providedBanner.fileName,
+          },
+        );
+        if (assetId) {
+          createdAssetIds.push(assetId);
+          bannerAsset = {
+            assetId,
+            contentType: providedBanner.contentType,
+            size: providedBanner.data.byteLength,
+          };
+        }
+      }
+    } else if (
+      result.metadata.imageUrl &&
+      serverConfig.crawler.downloadBannerImage
+    ) {
+      const downloaded = await downloadAndStoreBanner(
+        ctx,
+        result.metadata.imageUrl,
+      );
+      if (downloaded) {
+        createdAssetIds.push(downloaded.assetId);
+        bannerAsset = downloaded;
+      }
+    }
+
+    const providedVideo = providerAssets.find(
+      (asset) => asset.kind === "video",
+    );
+    if (providedVideo) {
+      if (providedVideo.data.byteLength > maxAssetBytes) {
+        log.warn(
+          `Skipping provider video: ${providedVideo.data.byteLength} bytes exceeds the ${serverConfig.maxAssetSizeMb}MB asset limit`,
+        );
+      } else {
+        const assetId = await saveBufferAsset(
+          ctx,
+          "provider video",
+          providedVideo.data,
+          {
+            contentType: providedVideo.contentType,
+            fileName: providedVideo.fileName,
+          },
+        );
+        if (assetId) {
+          createdAssetIds.push(assetId);
+          videoAsset = {
+            assetId,
+            contentType: providedVideo.contentType,
+            fileName: providedVideo.fileName,
+            size: providedVideo.data.byteLength,
+          };
+        }
+      }
+    }
+
+    const htmlContent = await storeHtmlContent(
+      ctx,
+      result.metadata.htmlContent ?? undefined,
+    );
+    let inlineHtml: string | null = null;
+    let contentAssetId: string | null = null;
+    if (htmlContent.result === "stored") {
+      contentAssetId = htmlContent.assetId;
+      createdAssetIds.push(htmlContent.assetId);
+    } else if (htmlContent.result === "store_inline") {
+      inlineHtml = result.metadata.htmlContent ?? null;
+    }
+
+    const replacedImageAssetId = bannerAsset
+      ? oldAssets.imageAssetId
+      : undefined;
+    const replacedVideoAssetId = videoAsset
+      ? oldAssets.videoAssetId
+      : undefined;
+    const replacedContentAssetId =
+      oldAssets.contentAssetId && oldAssets.contentAssetId !== contentAssetId
+        ? oldAssets.contentAssetId
+        : undefined;
+
+    await db.transaction((txn) => {
+      txn
+        .update(bookmarkLinks)
+        .set({
+          title: result.metadata.title ?? null,
+          description: result.metadata.description ?? null,
+          author: result.metadata.author ?? null,
+          authorImageUrl: result.metadata.authorImageUrl ?? null,
+          publisher: result.metadata.publisher ?? null,
+          imageUrl: result.metadata.imageUrl ?? null,
+          favicon: result.metadata.favicon ?? null,
+          datePublished: result.metadata.datePublished ?? null,
+          dateModified: result.metadata.dateModified ?? null,
+          htmlContent: inlineHtml,
+          contentAssetId,
+          crawledAt: new Date(),
+          crawlStatusCode: 200,
+        })
+        .where(eq(bookmarkLinks.id, bookmarkId))
+        .run();
+
+      if (result.metadata.summary !== undefined) {
+        txn
+          .update(bookmarks)
+          .set({
+            summary: result.metadata.summary ?? null,
+            summarizationStatus: result.metadata.summary
+              ? "success"
+              : "pending",
+          })
+          .where(eq(bookmarks.id, bookmarkId))
+          .run();
+      }
+
+      if (bannerAsset) {
+        updateAsset(
+          replacedImageAssetId,
+          {
+            id: bannerAsset.assetId,
+            bookmarkId,
+            userId,
+            assetType: AssetTypes.LINK_BANNER_IMAGE,
+            contentType: bannerAsset.contentType,
+            size: bannerAsset.size,
+          },
+          txn,
+        );
+      }
+
+      if (videoAsset) {
+        updateAsset(
+          replacedVideoAssetId,
+          {
+            id: videoAsset.assetId,
+            bookmarkId,
+            userId,
+            assetType: AssetTypes.LINK_VIDEO,
+            contentType: videoAsset.contentType,
+            size: videoAsset.size,
+            fileName: videoAsset.fileName,
+          },
+          txn,
+        );
+      }
+
+      if (replacedContentAssetId) {
+        txn.delete(assets).where(eq(assets.id, replacedContentAssetId)).run();
+      }
+    });
+
+    // The transaction committed; keep the newly stored files and remove only
+    // the files that were replaced.
+    createdAssetIds.length = 0;
+    await Promise.all(
+      [replacedImageAssetId, replacedVideoAssetId, replacedContentAssetId]
+        .filter((assetId): assetId is string => !!assetId)
+        .map((assetId) => silentDeleteAsset(userId, assetId)),
+    );
+  } catch (error) {
+    await Promise.all(
+      createdAssetIds.map((assetId) => silentDeleteAsset(userId, assetId)),
+    );
+    throw error;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1237,6 +1492,7 @@ const storeOfflineCopies = traced(
 async function enqueuePostCrawlJobs(
   ctx: CrawlContext,
   job: DequeuedJob<ZCrawlLinkRequest>,
+  opts: { skipVideoDownload?: boolean } = {},
 ): Promise<void> {
   const { bookmarkId, userId, url } = ctx;
   // Propagate priority to child jobs
@@ -1277,7 +1533,7 @@ async function enqueuePostCrawlJobs(
   // Update the search index
   await triggerSearchReindex(bookmarkId, enqueueOpts);
 
-  if (serverConfig.crawler.downloadVideo) {
+  if (serverConfig.crawler.downloadVideo && !opts.skipVideoDownload) {
     // Trigger a potential download of a video from the URL
     await VideoWorkerQueue.enqueue(
       {

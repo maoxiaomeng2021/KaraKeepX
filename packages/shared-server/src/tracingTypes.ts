@@ -38,6 +38,8 @@ export type TracingAttributeKey =
   | "crawler.cleanup.contextClosed"
   | "crawler.challenge.cleared"
   | "crawler.challenge.waitMs"
+  | "crawler.provider.id"
+  | "crawler.provider.rule_id"
   // Database attributes
   | "db.system"
   | "db.statement"

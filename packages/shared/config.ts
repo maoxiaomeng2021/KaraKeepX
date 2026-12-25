@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import path from "path";
 import { z } from "zod";
 
+import { zParseProviderRulesSchema } from "./types/parseProviders";
+
 const stringBool = (defaultValue: string) =>
   z
     .string()
@@ -15,6 +17,42 @@ const optionalStringBool = () =>
     .refine((s) => s === "true" || s === "false")
     .transform((s) => s === "true")
     .optional();
+
+const parseProviderRulesEnv = z
+  .string()
+  .optional()
+  .transform((raw, ctx) => {
+    if (raw === undefined || raw.trim() === "") {
+      return undefined;
+    }
+
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(raw);
+    } catch (error) {
+      ctx.addIssue({
+        code: "custom",
+        message: `PARSE_PROVIDER_RULES must be valid JSON: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      });
+      return z.NEVER;
+    }
+
+    const result = zParseProviderRulesSchema.safeParse(parsedJson);
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        ctx.addIssue({
+          ...issue,
+          path: issue.path,
+          message: issue.message,
+        });
+      }
+      return z.NEVER;
+    }
+
+    return result.data;
+  });
 
 const allEnv = z.object({
   PORT: z.coerce.number().default(3000),
@@ -118,6 +156,7 @@ const allEnv = z.object({
   OCR_CONFIDENCE_THRESHOLD: z.coerce.number().default(50),
   OCR_USE_LLM: stringBool("false"),
   CRAWLER_HEADLESS_BROWSER: stringBool("true"),
+  PARSE_PROVIDER_RULES: parseProviderRulesEnv,
   BROWSER_WEB_URL: z.string().optional(),
   BROWSER_WEBSOCKET_URL: z.string().optional(),
   BROWSER_CONNECT_ONDEMAND: stringBool("false"),
@@ -484,6 +523,9 @@ const serverConfigSchema = allEnv.transform((val, ctx) => {
       contextLength: val.EMBEDDING_CONTEXT_LENGTH,
       numWorkers: val.EMBEDDING_NUM_WORKERS,
       jobTimeoutSec: val.EMBEDDING_JOB_TIMEOUT_SEC,
+    },
+    parseProviders: {
+      rules: val.PARSE_PROVIDER_RULES,
     },
     crawler: {
       numWorkers: val.CRAWLER_NUM_WORKERS,

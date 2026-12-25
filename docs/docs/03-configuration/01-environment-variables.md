@@ -166,6 +166,7 @@ Either `OPENAI_API_KEY` or `OLLAMA_BASE_URL` need to be set for automatic taggin
 | CRAWLER_ENABLE_ADBLOCKER                 | No       | true      | Whether to enable an adblocker in the crawler or not. If you're facing troubles downloading the adblocking lists on worker startup, you can disable this.                                                                                                                                                                                                                     |
 | CRAWLER_ENABLE_AUTOCONSENT               | No       | true      | Whether to automatically opt out of supported consent dialogs during browser-based crawls. When a consent management platform is detected, the crawler waits up to 3 seconds for the opt-out to finish before extracting content and capturing page assets. Set to `false` to disable this behavior.                                                                          |
 | CRAWLER_YTDLP_ARGS                       | No       | []        | Include additional yt-dlp arguments to be passed at crawl time separated by %%: https://github.com/yt-dlp/yt-dlp?tab=readme-ov-file#general-options                                                                                                                                                                                                                           |
+| PARSE_PROVIDER_RULES                     | No       | Not set   | Optional JSON array overriding the built-in URL-to-parse-provider rules. Each rule selects a provider id using host and optional path-pattern matching; see the Parse provider rules section below.                                                                                                                                                                              |
 | CRAWLER_MONOLITH_TIMEOUT_SEC             | No       | 5         | How long to let monolith run when archiving the full page before timing out (in seconds). Increase this if bookmarks from slow servers frequently fail to archive. Monolith's own default is 120 seconds.                                                                                                                                                                     |
 | CRAWLER_MONOLITH_ARGS                    | No       | []        | Include additional monolith arguments to be passed when archiving a full page, separated by `%%`. For example, `--no-fonts%%--no-audio%%--no-video` to exclude web fonts, audio, and video from archives. Do not re-specify `-t`, `-b`, or `-o` as these are managed internally. See [monolith options](https://github.com/Y2Z/monolith#command-line-options).                |
 | BROWSER_COOKIE_PATH                      | No       | Not set   | Path to a JSON file containing cookies to be loaded into the browser context. The file should be an array of cookie objects, each with name and value (required), and optional fields like domain, path, expires, httpOnly, secure, and sameSite (e.g., `[{"name": "session", "value": "xxx", "domain": ".example.com"}`]).                                                   |
@@ -201,6 +202,27 @@ Example JSON file:
 ```
 
 </details>
+
+### Parse provider rules
+
+`PARSE_PROVIDER_RULES` is a JSON array. When set it replaces the built-in rule list; when unset, only built-in rules are used. Higher `priority` wins, and `*.example.com` matches subdomains but not the apex domain. `pathPatterns` are JavaScript regular expressions matched against the URL pathname.
+
+```json
+[
+  {
+    "id": "example-video",
+    "provider": "example",
+    "enabled": true,
+    "priority": 100,
+    "match": {
+      "hosts": ["example.com", "*.example.com"],
+      "pathPatterns": ["^/video/[^/]+$"]
+    }
+  }
+]
+```
+
+A rule only runs when its `provider` id is registered by the worker. Unknown providers are skipped with a warning so a configuration can be staged before its provider is enabled.
 
 ## OCR Configs
 
