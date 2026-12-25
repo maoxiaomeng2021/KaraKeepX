@@ -1,4 +1,5 @@
 export { loadAllPlugins } from "./plugins";
+export * from "./integrations";
 export * from "./assetdb";
 export * from "./bannerImages";
 export { QuotaService, StorageQuotaError } from "./services/quotaService";

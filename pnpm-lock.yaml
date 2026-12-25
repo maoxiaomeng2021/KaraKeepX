@@ -1517,6 +1517,9 @@ importers:
 
   packages/shared-server:
     dependencies:
+      '@aws-sdk/client-s3':
+        specifier: ^3.1135.0
+        version: 3.1135.0
       '@karakeep/db':
         specifier: workspace:^0.1.0
         version: link:../db

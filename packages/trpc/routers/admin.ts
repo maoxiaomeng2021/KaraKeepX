@@ -45,6 +45,7 @@ import { setUrlHostnameFromResolvedAddress } from "@karakeep/shared/utils/url";
 import { getVectorStoreClient } from "@karakeep/shared/vectorStore";
 
 import { setUserPassword } from "../auth";
+import { adminIntegrationsRouter } from "./adminIntegrations";
 import { createAdminScopedProcedure, router } from "../index";
 import { Bookmark } from "../models/bookmarks";
 import { User } from "../models/users";
@@ -1092,4 +1093,5 @@ export const adminAppRouter = router({
 
       return { success: true };
     }),
+  integrations: adminIntegrationsRouter,
 });
