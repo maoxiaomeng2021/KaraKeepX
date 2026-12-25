@@ -3,8 +3,9 @@ import serverConfig from "@karakeep/shared/config";
 import { ParseProviderRegistry } from "./registry";
 import { DEFAULT_PARSE_PROVIDER_RULES } from "./rules";
 import type { ParseProvider } from "./types";
+import { wechatChannelsProvider } from "./wechatChannels";
 
-const providers: readonly ParseProvider[] = [];
+const providers: readonly ParseProvider[] = [wechatChannelsProvider];
 
 /**
  * One registry is shared by the worker process. A provider branch only needs

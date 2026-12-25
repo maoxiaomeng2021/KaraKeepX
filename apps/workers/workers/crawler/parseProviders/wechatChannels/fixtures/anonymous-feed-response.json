@@ -1,0 +1,36 @@
+{
+  "errCode": 0,
+  "errMsg": "",
+  "data": {
+    "authorInfo": {
+      "authIconUrl": "",
+      "headImgUrl": "https://wx.qlogo.cn/finderhead/ver_1/mock-author/0",
+      "nickname": "示例作者"
+    },
+    "feedInfo": {
+      "commentCountFmt": "2",
+      "coverUrl": "https://finder.video.qq.com/251/20304/stodownload?mock=cover",
+      "createtime": 1798114989,
+      "description": "Mock 视频号：给 AI Agent 的解析 Provider 演示\n#Karakeep #ParseProvider",
+      "favCountFmt": "8",
+      "forwardCountFmt": "25",
+      "isHardAd": false,
+      "jumpInfo": {
+        "wording": "西安市"
+      },
+      "likeCountFmt": "6",
+      "picInfo": []
+    },
+    "sceneInfo": {
+      "commentScene": 39,
+      "dynamicExportId": "export/mock-demo",
+      "entryCardType": 48,
+      "entryScene": 0,
+      "expiredTime": 0,
+      "requestScene": 0
+    },
+    "errMsg": {
+      "type": 0
+    }
+  }
+}

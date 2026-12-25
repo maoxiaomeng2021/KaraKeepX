@@ -222,7 +222,7 @@ Example JSON file:
 ]
 ```
 
-A rule only runs when its `provider` id is registered by the worker. Unknown providers are skipped with a warning so a configuration can be staged before its provider is enabled.
+A rule only runs when its `provider` id is registered by the worker. Unknown providers are skipped with a warning so a configuration can be staged before its provider is enabled. The built-in `wechat-channels` rule matches `weixin.qq.com/sph/<id>` and the preview page it redirects to.
 
 ## OCR Configs
 
