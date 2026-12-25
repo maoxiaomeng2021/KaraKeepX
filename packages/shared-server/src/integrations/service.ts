@@ -17,7 +17,7 @@ import {
   saveStoredIntegrationsConfig,
   toPublicIntegrationsConfig,
 } from "./config";
-import { testMinioConnection } from "./minio";
+import { ensureMinioBucket, testMinioConnection } from "./minio";
 import { createWxmpClient } from "./wxmp";
 
 export async function getPublicIntegrationsConfig(
@@ -163,6 +163,21 @@ export async function testMinioIntegration(
     };
   }
   return testMinioConnection(config);
+}
+
+export async function createMinioBucket(
+  db: DB,
+  overrides?: TestMinioIntegrationInput,
+): Promise<{ ok: true; created: boolean } | { ok: false; error: string }> {
+  const stored = await getStoredIntegrationsConfig(db);
+  const config = resolveMinioConfig(stored.minio, overrides);
+  if (!config) {
+    return {
+      ok: false,
+      error: "请先填写完整的 MinIO endpoint、bucket、Access Key 和 Secret Key",
+    };
+  }
+  return ensureMinioBucket(config);
 }
 
 export async function listWxmpTasks(db: DB): Promise<WxmpTasksResponse> {

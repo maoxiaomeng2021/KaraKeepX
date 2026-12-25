@@ -1165,7 +1165,11 @@
       "status_completed": "Completed",
       "status_skipped": "Skipped",
       "status_failed": "Failed",
-      "status_cancelled": "Cancelled"
+      "status_cancelled": "Cancelled",
+      "create_bucket": "Create bucket",
+      "bucket_created": "Bucket created",
+      "bucket_exists": "Bucket already exists",
+      "bucket_create_failed": "Failed to create bucket"
     }
   },
   "options": {

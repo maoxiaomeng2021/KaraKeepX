@@ -271,6 +271,33 @@ export default function WxmpService() {
     }),
   );
 
+  const createMinioBucket = useMutation(
+    api.admin.integrations.createMinioBucket.mutationOptions({
+      onSuccess: (result) => {
+        const message = result.ok
+          ? result.created
+            ? t("admin.wxmp_service.bucket_created")
+            : t("admin.wxmp_service.bucket_exists")
+          : `${t("admin.wxmp_service.bucket_create_failed")}: ${result.error}`;
+        setMinioTest({ ok: result.ok, message });
+        toast({
+          variant: result.ok ? undefined : "destructive",
+          description: message,
+        });
+      },
+      onError: (error) => {
+        setMinioTest({
+          ok: false,
+          message: `${t("admin.wxmp_service.bucket_create_failed")}: ${errorMessage(error)}`,
+        });
+        toast({
+          variant: "destructive",
+          description: errorMessage(error),
+        });
+      },
+    }),
+  );
+
   const clearMinio = useMutation(
     api.admin.integrations.clearMinio.mutationOptions({
       onSuccess: () => {
@@ -617,6 +644,20 @@ export default function WxmpService() {
               }
             >
               {t("admin.wxmp_service.test_minio")}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={createMinioBucket.isPending}
+              onClick={() =>
+                createMinioBucket.mutate({
+                  endpoint: minio.endpoint,
+                  bucket: minio.bucket,
+                  accessKey: minio.accessKey || undefined,
+                  secretKey: minio.secretKey || undefined,
+                })
+              }
+            >
+              {t("admin.wxmp_service.create_bucket")}
             </Button>
             {config?.minio.configured ? (
               <Button

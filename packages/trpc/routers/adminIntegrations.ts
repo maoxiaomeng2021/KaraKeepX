@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   clearMinioIntegration,
   clearWxmpIntegration,
+  createMinioBucket,
   getPublicIntegrationsConfig,
   listWxmpTasks,
   saveMinioIntegration,
@@ -78,6 +79,16 @@ export const adminIntegrationsRouter = router({
     .input(zTestMinioIntegrationSchema)
     .output(zConnectionTestResult)
     .mutation(async ({ input, ctx }) => testMinioIntegration(ctx.db, input)),
+
+  createMinioBucket: adminSystemProcedure
+    .input(zTestMinioIntegrationSchema)
+    .output(
+      z.union([
+        z.object({ ok: z.literal(true), created: z.boolean() }),
+        z.object({ ok: z.literal(false), error: z.string() }),
+      ]),
+    )
+    .mutation(async ({ input, ctx }) => createMinioBucket(ctx.db, input)),
 
   listWxmpTasks: adminSystemProcedure
     .output(zWxmpTasksResponseSchema)
