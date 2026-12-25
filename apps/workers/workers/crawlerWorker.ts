@@ -596,6 +596,7 @@ async function persistParseProviderResult(
       inlineHtml = result.metadata.htmlContent ?? null;
     }
 
+    const hasReadableContent = !!(inlineHtml || contentAssetId);
     const replacedImageAssetId = bannerAsset
       ? oldAssets.imageAssetId
       : undefined;
@@ -622,6 +623,7 @@ async function persistParseProviderResult(
           dateModified: result.metadata.dateModified ?? null,
           htmlContent: inlineHtml,
           contentAssetId,
+          readerViewStatus: hasReadableContent ? "readable" : "unavailable",
           crawledAt: new Date(),
           crawlStatusCode: 200,
         })
