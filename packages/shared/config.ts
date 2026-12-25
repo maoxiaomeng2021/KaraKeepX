@@ -157,6 +157,7 @@ const allEnv = z.object({
   OCR_USE_LLM: stringBool("false"),
   CRAWLER_HEADLESS_BROWSER: stringBool("true"),
   PARSE_PROVIDER_RULES: parseProviderRulesEnv,
+  WXMP_OUTPUT_ROOT: z.string().default("/wxmp-data"),
   BROWSER_WEB_URL: z.string().optional(),
   BROWSER_WEBSOCKET_URL: z.string().optional(),
   BROWSER_CONNECT_ONDEMAND: stringBool("false"),
@@ -526,6 +527,9 @@ const serverConfigSchema = allEnv.transform((val, ctx) => {
     },
     parseProviders: {
       rules: val.PARSE_PROVIDER_RULES,
+    },
+    integrations: {
+      wxmpOutputRoot: val.WXMP_OUTPUT_ROOT,
     },
     crawler: {
       numWorkers: val.CRAWLER_NUM_WORKERS,

@@ -315,6 +315,22 @@ export const VideoWorkerQueue = createDeferredQueue<ZVideoRequest>(
   },
 );
 
+export const zEnrichmentRequestSchema = z.object({
+  bookmarkId: z.string(),
+  provider: z.string().default("wechat-channels"),
+});
+export type ZEnrichmentRequest = z.infer<typeof zEnrichmentRequestSchema>;
+
+export const EnrichmentQueue = createDeferredQueue<ZEnrichmentRequest>(
+  "enrichment_queue",
+  {
+    defaultJobArgs: {
+      numRetries: 3,
+    },
+    keepFailedJobs: false,
+  },
+);
+
 // Feed Worker
 export const zFeedRequestSchema = z.object({
   feedId: z.string(),

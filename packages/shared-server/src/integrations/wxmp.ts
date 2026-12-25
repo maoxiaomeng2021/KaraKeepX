@@ -28,6 +28,7 @@ export class WxmpApiError extends Error {
 const zWxmpQueueTask = z.looseObject({
   id: z.string(),
   work_id: z.string().optional(),
+  url: z.string().optional(),
   title: z.string().optional(),
   author: z.string().optional(),
   status: z.string(),

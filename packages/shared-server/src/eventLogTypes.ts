@@ -70,6 +70,13 @@ type EventLogInternal =
       "bookmark.id"?: string;
     }
   | {
+      ["event.name"]: "enrichmentWorker.run";
+      "bookmark.id"?: string;
+      "enrichment.provider"?: string;
+      "enrichment.status"?: string;
+      "wxmp.task_id"?: string;
+    }
+  | {
       ["event.name"]: "webhookWorker.run";
       "bookmark.id"?: string;
       "webhook.operation"?: string;

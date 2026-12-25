@@ -5,6 +5,7 @@ import {
   AssetPreprocessingQueue,
   BackupQueue,
   EmbeddingsQueue,
+  EnrichmentQueue,
   FeedQueue,
   initEventLogger,
   initTracing,
@@ -71,6 +72,11 @@ const workerBuilders = {
     const { VideoWorker } = await import("./workers/videoWorker");
     await VideoWorkerQueue.ensureInit();
     return VideoWorker.build();
+  },
+  enrichment: async () => {
+    const { EnrichmentWorker } = await import("./workers/enrichmentWorker");
+    await EnrichmentQueue.ensureInit();
+    return EnrichmentWorker.build();
   },
   feed: async () => {
     const { FeedRefreshingWorker, FeedWorker } =

@@ -40,6 +40,7 @@ import {
   ASSET_TYPES,
   AssetPreprocessingQueue,
   EmbeddingsQueue,
+  EnrichmentQueue,
   getAssetSize,
   IMAGE_ASSET_TYPES,
   newAssetId,
@@ -77,6 +78,7 @@ import { CAPTURED_ASSETS, crawlLogger, span, traced } from "./crawler/common";
 import { localCrawler } from "./crawler/localCrawler";
 import type { ParseProviderResult } from "./crawler/parseProviders";
 import { resolveParseProvider } from "./crawler/parseProviders";
+import { WECHAT_CHANNELS_PROVIDER_ID } from "./crawler/parseProviders/wechatChannels";
 import { remoteCrawler } from "./crawler/remoteCrawler";
 import {
   bookmarkCrawlLatencyHistogram,
@@ -370,6 +372,19 @@ async function runCrawler(
         videoAssetId: oldVideoAssetId,
       });
       await enqueuePostCrawlJobs(ctx, job, { skipVideoDownload: true });
+      if (parseProvider.provider.id === WECHAT_CHANNELS_PROVIDER_ID) {
+        await EnrichmentQueue.enqueue(
+          {
+            bookmarkId,
+            provider: WECHAT_CHANNELS_PROVIDER_ID,
+          },
+          {
+            priority: job.priority,
+            groupId: ctx.userId,
+            idempotencyKey: `enrichment:${bookmarkId}:${job.id}`,
+          },
+        );
+      }
       return { status: "completed" };
     }
   }

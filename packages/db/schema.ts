@@ -417,6 +417,46 @@ export const assets = sqliteTable(
   ],
 );
 
+export const bookmarkEnrichments = sqliteTable(
+  "bookmarkEnrichments",
+  {
+    id: text("id").notNull().primaryKey(),
+    bookmarkId: text("bookmarkId")
+      .notNull()
+      .unique()
+      .references(() => bookmarks.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    status: text("status", {
+      enum: [
+        "queued",
+        "resolving",
+        "downloading",
+        "uploading",
+        "completed",
+        "failed",
+      ],
+    })
+      .notNull()
+      .default("queued"),
+    progress: integer("progress").notNull().default(0),
+    stage: text("stage"),
+    wxmpTaskId: text("wxmpTaskId"),
+    error: text("error"),
+    bucket: text("bucket"),
+    objectKey: text("objectKey"),
+    fileName: text("fileName"),
+    contentType: text("contentType"),
+    sizeBytes: integer("sizeBytes"),
+    sha256: text("sha256"),
+    createdAt: createdAtField(),
+    modifiedAt: modifiedAtField(),
+  },
+  (tb) => [
+    index("bookmarkEnrichments_status_idx").on(tb.status),
+    index("bookmarkEnrichments_updatedAt_idx").on(tb.modifiedAt),
+  ],
+);
+
 export const highlights = sqliteTable(
   "highlights",
   {
