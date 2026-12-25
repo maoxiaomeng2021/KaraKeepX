@@ -323,6 +323,7 @@ export const bookmarkLinks = sqliteTable(
     title: text("title"),
     description: text("description"),
     author: text("author"),
+    authorImageUrl: text("authorImageUrl"),
     publisher: text("publisher"),
     datePublished: integer("datePublished", { mode: "timestamp" }),
     dateModified: integer("dateModified", { mode: "timestamp" }),

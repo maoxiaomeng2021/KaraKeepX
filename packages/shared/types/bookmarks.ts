@@ -141,6 +141,7 @@ export const zBookmarkedLinkSchema = z.object({
   crawledAt: z.date().nullish(),
   crawlStatus: z.enum(["success", "failure", "pending"]).nullish(),
   author: z.string().nullish(),
+  authorImageUrl: z.string().nullish(),
   publisher: z.string().nullish(),
   datePublished: z.date().nullish(),
   dateModified: z.date().nullish(),

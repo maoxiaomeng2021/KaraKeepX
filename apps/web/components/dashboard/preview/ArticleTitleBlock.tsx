@@ -13,6 +13,7 @@ import {
   getSourceUrl,
 } from "@karakeep/shared/utils/bookmarkUtils";
 
+import LinkAuthor from "./LinkAuthor";
 import { hostname } from "./SavedPageOverview";
 
 const WORDS_READ_PER_MINUTE = 200;
@@ -119,7 +120,13 @@ export default function ArticleTitleBlock({
         <ExternalLink className="size-4" />
       </a>
     ),
-    link?.author && t("preview.by_author", { author: link.author }),
+    link?.author && (
+      <LinkAuthor
+        key="author"
+        name={link.author}
+        imageUrl={link.authorImageUrl}
+      />
+    ),
     publishedDay && t("preview.published_on", { date: publishedDay }),
     readingMinutes && t("preview.reading_time", { minutes: readingMinutes }),
   ].filter(Boolean);

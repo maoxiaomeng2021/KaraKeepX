@@ -341,6 +341,10 @@
                     "type": "string",
                     "nullable": true
                   },
+                  "authorImageUrl": {
+                    "type": "string",
+                    "nullable": true
+                  },
                   "publisher": {
                     "type": "string",
                     "nullable": true

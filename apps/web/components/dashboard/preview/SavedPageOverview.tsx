@@ -8,6 +8,8 @@ import { BookOpen, ExternalLink, Globe2 } from "lucide-react";
 import type { ZBookmarkedLink } from "@karakeep/shared/types/bookmarks";
 import { getBookmarkLinkImageUrl } from "@karakeep/shared/utils/bookmarkUtils";
 
+import LinkAuthor from "./LinkAuthor";
+
 export function hostname(url: string) {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
@@ -99,6 +101,14 @@ export default function SavedPageOverview({
                 <p className="max-w-2xl text-pretty text-sm leading-6 text-muted-foreground sm:text-base">
                   {link.description}
                 </p>
+              ) : null}
+              {link.author ? (
+                <div className="text-sm text-muted-foreground">
+                  <LinkAuthor
+                    name={link.author}
+                    imageUrl={link.authorImageUrl}
+                  />
+                </div>
               ) : null}
             </div>
 
