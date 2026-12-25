@@ -31,7 +31,10 @@ export function normalizeContentType(header: string | null): string | null {
   if (!header) {
     return null;
   }
-  return header.split(";", 1)[0]!.trim().toLowerCase();
+  const mediaType = header.split(";", 1)[0]!.trim().toLowerCase();
+  // Some CDNs (including WeChat Channels' image host) still use the legacy
+  // `image/jpg` alias. Canonicalize it so the asset store recognizes JPEG.
+  return mediaType === "image/jpg" ? "image/jpeg" : mediaType;
 }
 
 export function shouldRetryCrawlStatusCode(statusCode: number | null): boolean {

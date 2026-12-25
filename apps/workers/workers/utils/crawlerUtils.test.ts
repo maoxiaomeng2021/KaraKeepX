@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeBrowserUserAgent } from "./crawlerUtils";
+import {
+  normalizeBrowserUserAgent,
+  normalizeContentType,
+} from "./crawlerUtils";
 
 describe("normalizeBrowserUserAgent", () => {
   it("drops the headless marker and reduces the version", () => {
@@ -27,5 +30,21 @@ describe("normalizeBrowserUserAgent", () => {
     const ua =
       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36";
     expect(normalizeBrowserUserAgent(ua)).toBe(ua);
+  });
+});
+
+describe("normalizeContentType", () => {
+  it("maps the legacy image/jpg alias to image/jpeg", () => {
+    expect(normalizeContentType("image/jpg")).toBe("image/jpeg");
+    expect(normalizeContentType("IMAGE/JPG; charset=binary")).toBe(
+      "image/jpeg",
+    );
+  });
+
+  it("strips parameters and lowercases other media types", () => {
+    expect(normalizeContentType("image/JPEG; charset=binary")).toBe(
+      "image/jpeg",
+    );
+    expect(normalizeContentType(null)).toBeNull();
   });
 });
