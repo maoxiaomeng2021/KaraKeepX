@@ -2,8 +2,6 @@ import { createHash, randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
 import { and, eq, like } from "drizzle-orm";
 
 import { db } from "@karakeep/db";
@@ -245,18 +243,12 @@ async function streamRpcFile(
   destination: string,
 ): Promise<number> {
   const response = await fetchVideoCaptionerFile(baseUrl, rpcTaskId, field);
-  if (!response.body) {
-    throw new Error(`VideoCaptioner 返回的 ${field} 没有响应体`);
-  }
-  await pipeline(
-    Readable.fromWeb(response.body as never),
-    fs.createWriteStream(destination),
-  );
-  const stats = await fs.promises.stat(destination);
-  if (!stats.isFile() || stats.size === 0) {
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.byteLength === 0) {
     throw new Error(`VideoCaptioner 返回的 ${field} 为空`);
   }
-  return stats.size;
+  await fs.promises.writeFile(destination, bytes);
+  return bytes.byteLength;
 }
 
 async function downloadMinioToFile(
@@ -265,20 +257,17 @@ async function downloadMinioToFile(
 ): Promise<number> {
   const response = await fetch(url, {
     method: "GET",
-    signal: AbortSignal.timeout(120_000),
+    signal: AbortSignal.timeout(10 * 60_000),
   });
-  if (!response.ok || !response.body) {
+  if (!response.ok) {
     throw new Error(`预签名 MinIO 下载失败（HTTP ${response.status}）`);
   }
-  await pipeline(
-    Readable.fromWeb(response.body as never),
-    fs.createWriteStream(destination),
-  );
-  const stats = await fs.promises.stat(destination);
-  if (!stats.isFile() || stats.size === 0) {
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.byteLength === 0) {
     throw new Error("预签名 MinIO 下载得到空文件");
   }
-  return stats.size;
+  await fs.promises.writeFile(destination, bytes);
+  return bytes.byteLength;
 }
 
 async function persistArtifact(input: {
