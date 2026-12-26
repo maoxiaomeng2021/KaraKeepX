@@ -214,7 +214,7 @@ export async function completePipelineStage(input: {
   runId?: string | null;
   stage: PipelineStageNumber;
   output?: Record<string, unknown> | null;
-  status?: "completed" | "degraded";
+  status?: "completed" | "degraded" | "cancelled";
   error?: string | null;
 }): Promise<void> {
   if (!input.runId) return;

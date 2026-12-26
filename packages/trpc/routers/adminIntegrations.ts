@@ -42,6 +42,7 @@ import {
   zVideoCaptionerTasksResponseSchema,
   zWxmpTasksResponseSchema,
 } from "@karakeep/shared/types/integrations";
+import { isCustomParseProviderId } from "@karakeep/shared/types/parseProviders";
 
 import { createAdminScopedProcedure, router } from "../index";
 
@@ -181,7 +182,7 @@ export const adminIntegrationsRouter = router({
           message: errorMessage(error),
         });
       }
-      if (target.provider !== "wechat-channels") {
+      if (!isCustomParseProviderId(target.provider)) {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: `暂不支持重试 provider=${target.provider}`,
@@ -210,7 +211,7 @@ export const adminIntegrationsRouter = router({
             await EnrichmentQueue.enqueue(
               {
                 bookmarkId: target.bookmarkId,
-                provider: "wechat-channels",
+                provider: target.provider,
                 pipelineRunId: target.runId,
               },
               enqueueOptions,

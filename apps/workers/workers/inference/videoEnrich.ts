@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@karakeep/db";
 import {
   bookmarkLinks,
+  bookmarkPipelineRuns,
   bookmarkStage3Jobs,
   bookmarks,
 } from "@karakeep/db/schema";
@@ -17,6 +18,10 @@ import { InferenceClient } from "@karakeep/shared/inference";
 import logger from "@karakeep/shared/logger";
 import { DequeuedJob } from "@karakeep/shared/queueing";
 
+import {
+  WECHAT_OFFICIAL_ACCOUNT_PROVIDER_ID,
+  XIAOHONGSHU_PROVIDER_ID,
+} from "../crawler/parseProviders/constants";
 import { completePipelineStage, startPipelineStage } from "../../pipeline";
 
 const TRANSCRIPT_CHUNK_SIZE = 12_000;
@@ -97,7 +102,7 @@ function parseJsonResult(raw: string): VideoEnrichmentResult {
   };
 }
 
-function chunkTranscript(
+export function chunkTranscript(
   transcript: string,
   maxChars = TRANSCRIPT_CHUNK_SIZE,
 ): string[] {
@@ -106,11 +111,17 @@ function chunkTranscript(
   for (const paragraph of transcript.split(/\n+/)) {
     const piece = paragraph.trim();
     if (!piece) continue;
-    if ((current + "\n" + piece).length > maxChars && current) {
-      chunks.push(current);
-      current = piece;
-    } else {
-      current = current ? `${current}\n${piece}` : piece;
+    const pieces: string[] = [];
+    for (let offset = 0; offset < piece.length; offset += maxChars) {
+      pieces.push(piece.slice(offset, offset + maxChars));
+    }
+    for (const segment of pieces) {
+      if ((current + "\n" + segment).length > maxChars && current) {
+        chunks.push(current);
+        current = segment;
+      } else {
+        current = current ? `${current}\n${segment}` : segment;
+      }
     }
   }
   if (current) chunks.push(current);
@@ -159,6 +170,7 @@ async function buildSourceText(
   transcript: string,
   inferenceClient: InferenceClient,
   abortSignal: AbortSignal,
+  subject = "视频内容",
 ): Promise<string> {
   const chunks = chunkTranscript(transcript);
   if (chunks.length <= 1) {
@@ -171,7 +183,7 @@ async function buildSourceText(
       `[video-enrich] Summarising transcript chunk ${index + 1}/${chunks.length}`,
     );
     const result = await inferenceClient.inferFromText(
-      `你是中文视频内容编辑。只根据下面这段口播稿，用中文客观概括事实、观点、案例和结论，保留专有名词，不要编造。只输出概括文本，250 字以内。\n\n${chunks[index]}`,
+      `你是中文${subject}编辑。只根据下面这段内容，用中文客观概括事实、观点、案例和结论，保留专有名词，不要编造。只输出概括文本，250 字以内。\n\n${chunks[index]}`,
       {
         schema: null,
         abortSignal,
@@ -227,8 +239,18 @@ export async function runVideoEnrich(
         where: eq(bookmarkStage3Jobs.bookmarkId, bookmarkId),
       });
   if (!stage3Job) {
-    throw new Error(`video-enrich 未找到阶段三媒体任务: ${bookmarkId}`);
+    throw new Error(`video-enrich 未找到阶段三内容任务: ${bookmarkId}`);
   }
+  const pipelineRun = pipelineRunId
+    ? await db.query.bookmarkPipelineRuns.findFirst({
+        where: eq(bookmarkPipelineRuns.id, pipelineRunId),
+        columns: { provider: true },
+      })
+    : null;
+  const originProvider = pipelineRun?.provider ?? stage3Job.provider;
+  const isArticle = originProvider === WECHAT_OFFICIAL_ACCOUNT_PROVIDER_ID;
+  const isNote = originProvider === XIAOHONGSHU_PROVIDER_ID;
+  const subject = isArticle ? "文章" : isNote ? "笔记" : "视频";
   const selection = selectVideoEnrichSource({
     transcript: stage3Job.transcript,
     rpcSummary: stage3Job.rpcSummary,
@@ -243,18 +265,26 @@ export async function runVideoEnrich(
 
   const sourceText =
     selection.source === "asr"
-      ? await buildSourceText(selection.text, inferenceClient, job.abortSignal)
+      ? await buildSourceText(
+          selection.text,
+          inferenceClient,
+          job.abortSignal,
+          `${subject}正文`,
+        )
       : selection.text;
-  const sourceLabel =
-    selection.source === "asr"
-      ? "ASR 口播稿或分段概括"
-      : selection.source === "rpc-summary"
-        ? "阶段三 RPC 摘要/内容介绍（ASR 为空时的兜底）"
-        : "原始链接标题/简介（ASR 与 RPC 摘要均为空时的最终兜底）";
-  const prompt = `你是中文视频内容编辑。请根据原始链接信息和可用内容来源，输出一个严格 JSON 对象，且只包含以下三个字段：
-- title：不超过 30 个汉字的准确标题；如果 ASR 把专有名词识别错了，可结合原始标题/简介纠正，但不要编造。
+  const sourceLabel = isArticle
+    ? "公众号文章正文（分段概括）"
+    : isNote
+      ? "小红书笔记正文（分段概括）"
+      : selection.source === "asr"
+        ? "ASR 口播稿或分段概括"
+        : selection.source === "rpc-summary"
+          ? "阶段三 RPC 摘要/内容介绍（ASR 为空时的兜底）"
+          : "原始链接标题/简介（ASR 与 RPC 摘要均为空时的最终兜底）";
+  const prompt = `你是中文${subject}内容编辑。请根据原始链接信息和可用内容来源，输出一个严格 JSON 对象，且只包含以下三个字段：
+- title：不超过 30 个汉字的准确标题；${isArticle || isNote ? "根据正文提炼，不要编造。" : "如果 ASR 把专有名词识别错了，可结合原始标题/简介纠正，但不要编造。"}
 - summary：80～180 字的摘要，提炼核心观点、结论和适用场景。
-- description：200～500 字的视频内容介绍，说明主题、主要观点、案例/论据，以及适合谁看。
+- description：200～500 字的${subject}内容介绍，说明主题、主要观点、案例/论据，以及适合谁看。
 
 不要输出 Markdown 代码块，不要添加 JSON 之外的解释。
 
@@ -270,6 +300,13 @@ ${sourceText}`;
     abortSignal: job.abortSignal,
   });
   const enrichment = parseJsonResult(result.response);
+  const persistedContentInputSource =
+    isArticle || isNote ? null : selection.source;
+  const outputContentInputSource = isArticle
+    ? "article"
+    : isNote
+      ? "note"
+      : selection.source;
 
   await db.transaction((tx) => {
     tx.update(bookmarks)
@@ -290,7 +327,7 @@ ${sourceText}`;
         status: "completed",
         progress: 100,
         stage: "done",
-        contentInputSource: selection.source,
+        contentInputSource: persistedContentInputSource,
         error: null,
         modifiedAt: new Date(),
       })
@@ -305,7 +342,8 @@ ${sourceText}`;
     stage: 4,
     status: "completed",
     output: {
-      contentInputSource: selection.source,
+      contentInputSource: outputContentInputSource,
+      originProvider,
       title: enrichment.title,
       summary: enrichment.summary,
       description: enrichment.description,

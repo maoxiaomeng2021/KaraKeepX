@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { selectVideoEnrichSource } from "./videoEnrich";
+import { chunkTranscript, selectVideoEnrichSource } from "./videoEnrich";
 
 describe("selectVideoEnrichSource", () => {
   it("prefers the ASR transcript", () => {
@@ -39,5 +39,17 @@ describe("selectVideoEnrichSource", () => {
       source: "link-metadata",
       text: "Bookmark title\n\nLink title\n\nLink description",
     });
+  });
+});
+
+describe("chunkTranscript", () => {
+  it("hard-splits oversized paragraphs so article content stays within model limits", () => {
+    const chunks = chunkTranscript("a".repeat(25), 10);
+    expect(chunks).toEqual(["aaaaaaaaaa", "aaaaaaaaaa", "aaaaa"]);
+  });
+
+  it("packs multiple short paragraphs and splits long ones at paragraph boundaries", () => {
+    const chunks = chunkTranscript("short paragraph\n\nanother", 20);
+    expect(chunks).toEqual(["short paragraph", "another"]);
   });
 });

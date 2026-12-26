@@ -31,6 +31,9 @@ export async function getBookmarkDetails(bookmarkId: string) {
   return {
     url: bookmark.link.url,
     userId: bookmark.userId,
+    title: bookmark.title,
+    linkTitle: bookmark.link.title,
+    linkDescription: bookmark.link.description,
     createdAt: bookmark.createdAt,
     crawledAt: bookmark.link.crawledAt,
     probeMetadataAt: bookmark.link.probeMetadataAt,

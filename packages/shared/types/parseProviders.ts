@@ -1,5 +1,25 @@
 import { z } from "zod";
 
+export const WECHAT_CHANNELS_PROVIDER_ID = "wechat-channels";
+export const WECHAT_OFFICIAL_ACCOUNT_PROVIDER_ID = "wechat-official-account";
+export const BILIBILI_PROVIDER_ID = "bilibili";
+export const XIAOHONGSHU_PROVIDER_ID = "xiaohongshu";
+
+export const CUSTOM_PARSE_PROVIDER_IDS = [
+  WECHAT_CHANNELS_PROVIDER_ID,
+  WECHAT_OFFICIAL_ACCOUNT_PROVIDER_ID,
+  BILIBILI_PROVIDER_ID,
+  XIAOHONGSHU_PROVIDER_ID,
+] as const;
+
+export type CustomParseProviderId = (typeof CUSTOM_PARSE_PROVIDER_IDS)[number];
+
+export function isCustomParseProviderId(
+  value: string,
+): value is CustomParseProviderId {
+  return (CUSTOM_PARSE_PROVIDER_IDS as readonly string[]).includes(value);
+}
+
 const HOST_PATTERN =
   /^(\*|\.?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*)$/i;
 

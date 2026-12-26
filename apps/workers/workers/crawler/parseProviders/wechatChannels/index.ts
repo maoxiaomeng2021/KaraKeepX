@@ -3,9 +3,10 @@ import { z } from "zod";
 
 import type { CrawlContext } from "../../common";
 import { fetchWithProxy } from "../../../../network";
+import { WECHAT_CHANNELS_PROVIDER_ID } from "../constants";
 import type { ParseProvider, ParseProviderResult } from "../types";
 
-export const WECHAT_CHANNELS_PROVIDER_ID = "wechat-channels";
+export { WECHAT_CHANNELS_PROVIDER_ID };
 export const WECHAT_CHANNELS_PREVIEW_PAGE_URL =
   "https://channels.weixin.qq.com/finder-preview/pages/sph";
 const WECHAT_CHANNELS_FEED_INFO_URL =

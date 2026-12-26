@@ -42,6 +42,7 @@ import {
   EmbeddingsQueue,
   EnrichmentQueue,
   getAssetSize,
+  getStoredIntegrationsConfig,
   IMAGE_ASSET_TYPES,
   newAssetId,
   OpenAIQueue,
@@ -77,8 +78,10 @@ import type { ParseSubprocessOutput } from "./utils/html/parseHtmlSubprocessIpc"
 import { CAPTURED_ASSETS, crawlLogger, span, traced } from "./crawler/common";
 import { localCrawler } from "./crawler/localCrawler";
 import type { ParseProviderResult } from "./crawler/parseProviders";
-import { resolveParseProvider } from "./crawler/parseProviders";
-import { WECHAT_CHANNELS_PROVIDER_ID } from "./crawler/parseProviders/wechatChannels";
+import {
+  isCustomParseProviderId,
+  resolveParseProvider,
+} from "./crawler/parseProviders";
 import { remoteCrawler } from "./crawler/remoteCrawler";
 import {
   bookmarkCrawlLatencyHistogram,
@@ -318,6 +321,7 @@ async function runCrawler(
     // null means the user has no explicit setting, which defaults to enabled.
     browserCrawlingEnabled: userData.browserCrawlingEnabled !== false,
     log,
+    getWxmpConfig: async () => (await getStoredIntegrationsConfig(db)).wxmp,
   };
 
   addLogFields<"crawlerWorker.run">({
@@ -366,8 +370,7 @@ async function runCrawler(
         `Using parse provider "${parseProvider.provider.id}" (rule "${parseProvider.rule.id}") for ${truncateUrl(url)}`,
       );
 
-      const trackPipeline =
-        parseProvider.provider.id === WECHAT_CHANNELS_PROVIDER_ID;
+      const trackPipeline = isCustomParseProviderId(parseProvider.provider.id);
       const pipelineRunId = trackPipeline
         ? (request.data.pipelineRunId ??
           (await startPipelineRun({
@@ -432,7 +435,7 @@ async function runCrawler(
           await EnrichmentQueue.enqueue(
             {
               bookmarkId,
-              provider: WECHAT_CHANNELS_PROVIDER_ID,
+              provider: parseProvider.provider.id,
               pipelineRunId,
             },
             {

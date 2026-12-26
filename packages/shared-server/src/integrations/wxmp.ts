@@ -89,6 +89,168 @@ const zWxmpProfileSchema = z.looseObject({
 });
 export type WxmpVideoProfile = z.infer<typeof zWxmpProfileSchema>;
 
+const PLATFORM_REQUEST_TIMEOUT_MS = 60_000;
+const XHS_PARSE_TIMEOUT_MS = 120_000;
+
+const zWxmpWechatArticleDownloadStartSchema = z.looseObject({
+  task_id: z.string().optional(),
+  message: z.string().optional(),
+  error: z.string().optional(),
+});
+
+const zWxmpWechatArticleDownloadResultSchema = z.looseObject({
+  title: z.string().optional(),
+  success: z.boolean(),
+  path: z.string().optional(),
+  error: z.string().optional(),
+});
+
+const zWxmpWechatArticleDownloadStatusSchema = z.looseObject({
+  status: z.string(),
+  total: z.number().optional(),
+  completed: z.number().optional(),
+  failed: z.number().optional(),
+  current: z.string().optional(),
+  results: z.array(zWxmpWechatArticleDownloadResultSchema).optional(),
+  error: z.string().optional(),
+});
+export type WxmpWechatArticleDownloadStatus = z.infer<
+  typeof zWxmpWechatArticleDownloadStatusSchema
+>;
+
+const zWxmpBilibiliDetectSchema = z.looseObject({
+  type: z.string().optional(),
+  id: z.string().optional(),
+  title: z.string().optional(),
+  cover: z.string().optional(),
+  author: z.string().optional(),
+  page_count: z.number().optional(),
+  pages: z.array(z.looseObject({})).optional(),
+  message: z.string().optional(),
+  error: z.string().optional(),
+});
+export type WxmpBilibiliDetectResult = z.infer<
+  typeof zWxmpBilibiliDetectSchema
+>;
+
+const zWxmpBilibiliStartSchema = z.looseObject({
+  message: z.string().optional(),
+  task_started: z.boolean().optional(),
+  error: z.string().optional(),
+});
+
+const zWxmpBilibiliProgressSchema = z.looseObject({
+  status: z.string(),
+  total: z.number().optional(),
+  current_index: z.number().optional(),
+  current_title: z.string().optional(),
+  downloaded_count: z.number().optional(),
+  failed_count: z.number().optional(),
+  current_percent: z.number().optional(),
+  logs: z.array(z.string()).optional(),
+  error: z.string().optional(),
+});
+export type WxmpBilibiliProgress = z.infer<typeof zWxmpBilibiliProgressSchema>;
+
+const zWxmpBilibiliHistoryItemSchema = z.looseObject({
+  title: z.string().optional(),
+  type: z.string().optional(),
+  path: z.string().optional(),
+  source: z.string().optional(),
+  bvid: z.string().optional(),
+  size: z.string().optional(),
+  time: z.string().optional(),
+});
+export type WxmpBilibiliHistoryItem = z.infer<
+  typeof zWxmpBilibiliHistoryItemSchema
+>;
+
+const zWxmpBilibiliHistorySchema = z.looseObject({
+  history: z.array(zWxmpBilibiliHistoryItemSchema).optional(),
+});
+
+const zWxmpXiaohongshuAuthorSchema = z.looseObject({
+  user_id: z.string().optional(),
+  nickname: z.string().optional(),
+  avatar: z.string().optional(),
+  url: z.string().optional(),
+});
+
+const zWxmpXiaohongshuNoteSchema = z.looseObject({
+  note_id: z.string().optional(),
+  note_url: z.string().optional(),
+  title: z.string().optional(),
+  desc: z.string().optional(),
+  type: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+  author: zWxmpXiaohongshuAuthorSchema.optional(),
+  stats: z.record(z.string(), z.unknown()).optional(),
+  publish_time: z.string().optional(),
+  timestamp: z.number().optional(),
+  images: z.array(z.string()).optional(),
+  lives: z.array(z.string().nullable()).optional(),
+  video: z.string().nullable().optional(),
+  video_candidates: z.array(z.string()).optional(),
+  video_watermarked: z.boolean().optional(),
+  cover: z.string().optional(),
+  logged_in: z.boolean().nullable().optional(),
+  login_required: z.boolean().optional(),
+  login_hint: z.string().optional(),
+  error: z.string().optional(),
+});
+export type WxmpXiaohongshuNote = z.infer<typeof zWxmpXiaohongshuNoteSchema>;
+
+const zWxmpXiaohongshuDownloadStartSchema = z.looseObject({
+  task_id: z.string().optional(),
+  message: z.string().optional(),
+  warning: z.string().optional(),
+  login_required: z.boolean().optional(),
+  error: z.string().optional(),
+});
+
+const zWxmpXiaohongshuDownloadResultSchema = z.looseObject({
+  title: z.string().optional(),
+  success: z.boolean(),
+  path: z.string().optional(),
+  error: z.string().optional(),
+  watermarked: z.boolean().optional(),
+  skipped: z.boolean().optional(),
+});
+
+const zWxmpXiaohongshuDownloadStatusSchema = z.looseObject({
+  status: z.string(),
+  total: z.number().optional(),
+  completed: z.number().optional(),
+  failed: z.number().optional(),
+  skipped: z.number().optional(),
+  current: z.string().optional(),
+  results: z.array(zWxmpXiaohongshuDownloadResultSchema).optional(),
+  error: z.string().optional(),
+});
+export type WxmpXiaohongshuDownloadStatus = z.infer<
+  typeof zWxmpXiaohongshuDownloadStatusSchema
+>;
+
+const zWxmpXiaohongshuHistoryItemSchema = z.looseObject({
+  title: z.string().optional(),
+  note_id: z.string().optional(),
+  type: z.string().optional(),
+  author: z.string().optional(),
+  path: z.string().optional(),
+  success: z.boolean().optional(),
+  error: z.string().nullable().optional(),
+  size: z.number().optional(),
+  time: z.number().optional(),
+  watermarked: z.boolean().optional(),
+});
+export type WxmpXiaohongshuHistoryItem = z.infer<
+  typeof zWxmpXiaohongshuHistoryItemSchema
+>;
+
+const zWxmpXiaohongshuHistorySchema = z.looseObject({
+  history: z.array(zWxmpXiaohongshuHistoryItemSchema).optional(),
+});
+
 export interface WxmpQueueItem {
   url?: string;
   video_url?: string;
@@ -295,6 +457,133 @@ export class WxmpClient {
       throw new WxmpApiError(502, "wxmp 解析结果中没有 feedInfo");
     }
     return profile;
+  }
+
+  async startWechatArticleDownload(url: string): Promise<{ taskId: string }> {
+    const response = await this.request("/api/articles/download-url", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ urls: [url] }),
+      signal: AbortSignal.timeout(PLATFORM_REQUEST_TIMEOUT_MS),
+    });
+    const parsed = zWxmpWechatArticleDownloadStartSchema.parse(
+      await response.json(),
+    );
+    if (parsed.error || !parsed.task_id) {
+      throw new WxmpApiError(
+        502,
+        parsed.error ?? "wxmp 公众号文章下载没有返回 task_id",
+      );
+    }
+    return { taskId: parsed.task_id };
+  }
+
+  async getWechatArticleDownloadStatus(
+    taskId: string,
+  ): Promise<WxmpWechatArticleDownloadStatus> {
+    const response = await this.request(
+      `/api/articles/download-status/${encodeURIComponent(taskId)}`,
+    );
+    return zWxmpWechatArticleDownloadStatusSchema.parse(await response.json());
+  }
+
+  async detectBilibiliUrl(url: string): Promise<WxmpBilibiliDetectResult> {
+    const response = await this.request("/api/bilibili/detect-url", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+      signal: AbortSignal.timeout(PLATFORM_REQUEST_TIMEOUT_MS),
+    });
+    const parsed = zWxmpBilibiliDetectSchema.parse(await response.json());
+    if (parsed.error) {
+      throw new WxmpApiError(502, parsed.error);
+    }
+    return parsed;
+  }
+
+  async startBilibiliDownload(url: string): Promise<void> {
+    const response = await this.request("/api/bilibili/download-single", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+      signal: AbortSignal.timeout(PLATFORM_REQUEST_TIMEOUT_MS),
+    });
+    const parsed = zWxmpBilibiliStartSchema.parse(await response.json());
+    if (parsed.error || parsed.task_started === false) {
+      throw new WxmpApiError(
+        502,
+        parsed.error ?? parsed.message ?? "wxmp Bilibili 下载任务启动失败",
+      );
+    }
+  }
+
+  async getBilibiliProgress(): Promise<WxmpBilibiliProgress> {
+    const response = await this.request("/api/bilibili/progress");
+    return zWxmpBilibiliProgressSchema.parse(await response.json());
+  }
+
+  async listBilibiliHistory(): Promise<WxmpBilibiliHistoryItem[]> {
+    const response = await this.request("/api/bilibili/history");
+    const parsed = zWxmpBilibiliHistorySchema.parse(await response.json());
+    return parsed.history ?? [];
+  }
+
+  async parseXiaohongshuNote(url: string): Promise<WxmpXiaohongshuNote> {
+    const response = await this.request("/api/xhs/parse", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+      signal: AbortSignal.timeout(XHS_PARSE_TIMEOUT_MS),
+    });
+    const parsed = zWxmpXiaohongshuNoteSchema.parse(await response.json());
+    if (parsed.error) {
+      throw new WxmpApiError(502, parsed.error);
+    }
+    return parsed;
+  }
+
+  async startXiaohongshuDownload(urls: string | string[]): Promise<{
+    taskId: string;
+    warning: string | null;
+    loginRequired: boolean;
+  }> {
+    const response = await this.request("/api/xhs/download", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        urls: Array.isArray(urls) ? urls : [urls],
+      }),
+      signal: AbortSignal.timeout(PLATFORM_REQUEST_TIMEOUT_MS),
+    });
+    const parsed = zWxmpXiaohongshuDownloadStartSchema.parse(
+      await response.json(),
+    );
+    if (parsed.error || !parsed.task_id) {
+      throw new WxmpApiError(
+        502,
+        parsed.error ?? "wxmp 小红书下载没有返回 task_id",
+      );
+    }
+    return {
+      taskId: parsed.task_id,
+      warning: parsed.warning ?? null,
+      loginRequired: parsed.login_required ?? false,
+    };
+  }
+
+  async getXiaohongshuDownloadStatus(
+    taskId: string,
+  ): Promise<WxmpXiaohongshuDownloadStatus> {
+    const response = await this.request(
+      `/api/xhs/download-status/${encodeURIComponent(taskId)}`,
+    );
+    return zWxmpXiaohongshuDownloadStatusSchema.parse(await response.json());
+  }
+
+  async listXiaohongshuHistory(): Promise<WxmpXiaohongshuHistoryItem[]> {
+    const response = await this.request("/api/xhs/history");
+    const parsed = zWxmpXiaohongshuHistorySchema.parse(await response.json());
+    return parsed.history ?? [];
   }
 
   async enqueueDownload(

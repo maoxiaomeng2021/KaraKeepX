@@ -122,6 +122,143 @@ describe("WxmpClient", () => {
     expect(result.tasks.map((task) => task.id)).toEqual(["task-mid"]);
   });
 
+  it("calls WeChat article, Bilibili and Xiaohongshu helper endpoints", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({ ok: true }, 200, {
+          "set-cookie": "wmp_session=session-token; Path=/",
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ task_id: "url_1" }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          status: "completed",
+          results: [
+            {
+              title: "文章",
+              success: true,
+              path: "/app/data/articles_full/公众号/文章",
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          type: "single",
+          id: "BV1vXStz5Ecg",
+          title: "Bilibili 视频",
+          cover: "//i0.hdslb.com/cover.jpg",
+          author: "UP 主",
+          page_count: 1,
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ task_started: true }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          history: [
+            {
+              title: "Bilibili 视频",
+              bvid: "BV1vXStz5Ecg",
+              path: "/app/data/bilibili_downloads/video.mp4",
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          note_id: "note-1",
+          title: "小红书笔记",
+          desc: "笔记正文",
+          type: "图文",
+          author: { nickname: "博主", avatar: "https://example.com/a.jpg" },
+          images: ["https://example.com/image.jpg"],
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ task_id: "xhs_1" }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          status: "completed",
+          results: [
+            {
+              title: "小红书笔记",
+              success: true,
+              path: "/app/data/xhs_downloads/note-1",
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          history: [
+            {
+              note_id: "note-1",
+              title: "小红书笔记",
+              success: true,
+              path: "/app/data/xhs_downloads/note-1",
+            },
+          ],
+        }),
+      );
+
+    const client = new WxmpClient(
+      {
+        baseUrl: "http://wxmp.local:5200",
+        username: "admin",
+        password: "password",
+      },
+      fetchMock,
+    );
+
+    const articleStart = await client.startWechatArticleDownload(
+      "https://mp.weixin.qq.com/s/test",
+    );
+    const articleStatus = await client.getWechatArticleDownloadStatus(
+      articleStart.taskId,
+    );
+    const bili = await client.detectBilibiliUrl(
+      "https://www.bilibili.com/video/BV1vXStz5Ecg",
+    );
+    await client.startBilibiliDownload(
+      "https://www.bilibili.com/video/BV1vXStz5Ecg",
+    );
+    const biliHistory = await client.listBilibiliHistory();
+    const xhs = await client.parseXiaohongshuNote(
+      "https://www.xiaohongshu.com/explore/note-1",
+    );
+    const xhsStart = await client.startXiaohongshuDownload(
+      "https://www.xiaohongshu.com/explore/note-1",
+    );
+    const xhsStatus = await client.getXiaohongshuDownloadStatus(
+      xhsStart.taskId,
+    );
+    const xhsHistory = await client.listXiaohongshuHistory();
+
+    expect(articleStart.taskId).toBe("url_1");
+    expect(articleStatus.results?.[0]?.path).toContain("articles_full");
+    expect(bili).toMatchObject({
+      type: "single",
+      id: "BV1vXStz5Ecg",
+      title: "Bilibili 视频",
+    });
+    expect(biliHistory[0]?.bvid).toBe("BV1vXStz5Ecg");
+    expect(xhs).toMatchObject({
+      note_id: "note-1",
+      title: "小红书笔记",
+      type: "图文",
+    });
+    expect(xhsStatus.results?.[0]?.path).toContain("xhs_downloads");
+    expect(xhsHistory[0]?.note_id).toBe("note-1");
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://wxmp.local:5200/api/articles/download-url",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(
+      new Headers(fetchMock.mock.calls[9]?.[1]?.headers).get("Cookie"),
+    ).toBe("wmp_session=session-token");
+  });
+
   it("re-authenticates once after a 401", async () => {
     const fetchMock = vi
       .fn<typeof fetch>()

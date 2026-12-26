@@ -4,6 +4,8 @@
 // website (probing, fetching the page, parsing it, downloading assets and
 // archiving), and nothing that touches the database or the asset store.
 
+import type { WxmpIntegrationConfig } from "@karakeep/shared/types/integrations";
+
 import type { RunProxyConfig } from "../../network";
 
 import { getTracer, withSpan } from "@karakeep/shared-server";
@@ -47,6 +49,8 @@ export interface CrawlContext {
    */
   browserCrawlingEnabled: boolean;
   log: CrawlLogger;
+  /** Lazily resolves wxmp credentials for providers that call the helper service. */
+  getWxmpConfig?: () => Promise<WxmpIntegrationConfig | null>;
 }
 
 type CrawlLogger = Record<"info" | "warn" | "error", (message: string) => void>;
