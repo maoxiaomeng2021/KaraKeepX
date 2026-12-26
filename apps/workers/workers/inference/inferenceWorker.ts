@@ -29,14 +29,16 @@ async function attemptMarkStatus(
   }
   try {
     const request = zOpenAIRequestSchema.parse(jobData);
+    const updates: Partial<typeof bookmarks.$inferInsert> = {
+      ...(request.type === "summarize" ? { summarizationStatus: status } : {}),
+      ...(request.type === "tag" ? { taggingStatus: status } : {}),
+    };
+    if (Object.keys(updates).length === 0) {
+      return;
+    }
     await db
       .update(bookmarks)
-      .set({
-        ...(request.type === "summarize"
-          ? { summarizationStatus: status }
-          : {}),
-        ...(request.type === "tag" ? { taggingStatus: status } : {}),
-      })
+      .set(updates)
       .where(eq(bookmarks.id, request.bookmarkId));
   } catch (e) {
     logger.error(`Something went wrong when marking the tagging status: ${e}`);
