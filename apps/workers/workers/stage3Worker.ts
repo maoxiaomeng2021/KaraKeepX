@@ -203,8 +203,7 @@ async function prepareStage3JobRow(input: {
   const canResume =
     sameSource &&
     Boolean(existing.rpcTaskId) &&
-    existing.status !== "completed" &&
-    existing.status !== "failed";
+    existing.status !== "completed";
   if (canResume) {
     await updateStage3Job(existing.id, {
       provider: input.provider,
@@ -241,10 +240,11 @@ async function streamRpcFile(
   rpcTaskId: number,
   field: VideoCaptionerFileField,
   destination: string,
+  allowEmpty = false,
 ): Promise<number> {
   const response = await fetchVideoCaptionerFile(baseUrl, rpcTaskId, field);
   const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.byteLength === 0) {
+  if (bytes.byteLength === 0 && !allowEmpty) {
     throw new Error(`VideoCaptioner 返回的 ${field} 为空`);
   }
   await fs.promises.writeFile(destination, bytes);
@@ -405,17 +405,28 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
 
     if (rpcTaskId) {
       try {
-        await getVideoCaptionerTask(
+        const existingTask = await getVideoCaptionerTask(
           integrations.videocaptioner.baseUrl,
           rpcTaskId,
         );
-        logger.info(
-          `[Stage3][${job.id}] Resuming RPC task ${rpcTaskId} for bookmark ${bookmarkId}`,
-        );
+        if (["failed", "cancelled"].includes(existingTask.state)) {
+          rpcTaskId = null;
+          await updateStage3Job(jobRowId, {
+            rpcTaskId: null,
+            progress: 5,
+            stage: "create_rpc_task",
+            error: null,
+          });
+        } else {
+          logger.info(
+            `[Stage3][${job.id}] Resuming RPC task ${rpcTaskId} for bookmark ${bookmarkId}`,
+          );
+        }
       } catch {
         rpcTaskId = null;
         await updateStage3Job(jobRowId, {
           rpcTaskId: null,
+          progress: 5,
           stage: "create_rpc_task",
         });
       }
@@ -490,23 +501,46 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
     );
 
     const rawSrtPath = path.join(tempDir, "subtitles.raw.srt");
-    await streamRpcFile(
-      integrations.videocaptioner.baseUrl,
-      rpcTaskId!,
-      "raw_subtitle_path",
-      rawSrtPath,
-    );
-    const srtText = await fs.promises.readFile(rawSrtPath, "utf8");
-    const segments = parseSrtText(srtText);
-    if (segments.length === 0) {
-      throw new Error("VideoCaptioner RPC 返回的字幕为空");
+    let asrEmpty = !task.raw_subtitle_path;
+    let asrError = asrEmpty ? "RPC 任务未产出 raw_subtitle_path" : null;
+    if (task.raw_subtitle_path) {
+      try {
+        const subtitleBytes = await streamRpcFile(
+          integrations.videocaptioner.baseUrl,
+          rpcTaskId!,
+          "raw_subtitle_path",
+          rawSrtPath,
+          true,
+        );
+        asrEmpty = subtitleBytes === 0;
+        if (asrEmpty) {
+          asrError = task.summary_error ?? "VideoCaptioner 返回的 ASR 字幕为空";
+        }
+      } catch (error) {
+        asrEmpty = true;
+        asrError = error instanceof Error ? error.message : String(error);
+        logger.warn(
+          `[Stage3][${job.id}] 下载 RPC 字幕失败，将按空 ASR 继续: ${asrError}`,
+        );
+      }
     }
+    const srtText = asrEmpty
+      ? ""
+      : await fs.promises.readFile(rawSrtPath, "utf8");
+    const segments = parseSrtText(srtText);
     const transcript = segments.join("\n").trim();
-    if (!transcript) {
-      throw new Error("字幕转写稿为空");
+    if (asrEmpty) {
+      logger.warn(
+        `[Stage3][${job.id}] RPC task ${rpcTaskId} completed with empty ASR; continuing with media assets and metadata fallback`,
+      );
+    } else if (!transcript) {
+      asrEmpty = true;
+      asrError = "字幕转写稿为空";
     }
     const transcriptPath = path.join(tempDir, "transcript.txt");
-    await fs.promises.writeFile(transcriptPath, `${transcript}\n`, "utf8");
+    if (!asrEmpty) {
+      await fs.promises.writeFile(transcriptPath, `${transcript}\n`, "utf8");
+    }
 
     const videoExt = safeVideoExtension(
       enrichment.fileName ?? task.video_path ?? enrichment.objectKey,
@@ -605,35 +639,37 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
       });
     }
 
-    const subtitlesArtifact = await persistArtifact({
-      userId: bookmark.userId,
-      bookmarkId,
-      filePath: rawSrtPath,
-      fileName: "stage3-subtitles.srt",
-      contentType: ASSET_TYPES.APPLICATION_SUBRIP,
-      assetType: AssetTypes.USER_UPLOADED,
-    });
-    persisted.push({
-      kind: "subtitles",
-      fileName: "stage3-subtitles.srt",
-      contentType: ASSET_TYPES.APPLICATION_SUBRIP,
-      ...subtitlesArtifact,
-    });
+    if (!asrEmpty) {
+      const subtitlesArtifact = await persistArtifact({
+        userId: bookmark.userId,
+        bookmarkId,
+        filePath: rawSrtPath,
+        fileName: "stage3-subtitles.srt",
+        contentType: ASSET_TYPES.APPLICATION_SUBRIP,
+        assetType: AssetTypes.USER_UPLOADED,
+      });
+      persisted.push({
+        kind: "subtitles",
+        fileName: "stage3-subtitles.srt",
+        contentType: ASSET_TYPES.APPLICATION_SUBRIP,
+        ...subtitlesArtifact,
+      });
 
-    const transcriptArtifact = await persistArtifact({
-      userId: bookmark.userId,
-      bookmarkId,
-      filePath: transcriptPath,
-      fileName: "stage3-transcript.txt",
-      contentType: ASSET_TYPES.TEXT_PLAIN,
-      assetType: AssetTypes.USER_UPLOADED,
-    });
-    persisted.push({
-      kind: "transcript",
-      fileName: "stage3-transcript.txt",
-      contentType: ASSET_TYPES.TEXT_PLAIN,
-      ...transcriptArtifact,
-    });
+      const transcriptArtifact = await persistArtifact({
+        userId: bookmark.userId,
+        bookmarkId,
+        filePath: transcriptPath,
+        fileName: "stage3-transcript.txt",
+        contentType: ASSET_TYPES.TEXT_PLAIN,
+        assetType: AssetTypes.USER_UPLOADED,
+      });
+      persisted.push({
+        kind: "transcript",
+        fileName: "stage3-transcript.txt",
+        contentType: ASSET_TYPES.TEXT_PLAIN,
+        ...transcriptArtifact,
+      });
+    }
 
     const metadataPath = path.join(tempDir, "stage3-metadata.json");
     const metadata = {
@@ -659,6 +695,8 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
             : null,
         language: "zh",
         subtitleCount: segments.length,
+        asrEmpty,
+        asrError,
         audioAvailable: Boolean(audioPath),
       },
       contentEnrichment: {
@@ -690,7 +728,7 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
       status: "enriching",
       progress: 85,
       stage: "llm_enrich",
-      transcript,
+      transcript: transcript || null,
       error: null,
     });
     await OpenAIQueue.enqueue(

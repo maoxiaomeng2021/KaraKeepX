@@ -137,15 +137,23 @@ export async function runVideoEnrich(
   if (!stage3Job) {
     throw new Error(`video-enrich 未找到阶段三媒体任务: ${bookmarkId}`);
   }
-  if (!stage3Job.transcript?.trim()) {
-    throw new Error(`video-enrich 阶段三任务缺少转写稿: ${stage3Job.id}`);
+  const transcript = stage3Job.transcript?.trim() ?? "";
+  const fallbackText = [
+    bookmark.title,
+    bookmark.link?.title,
+    bookmark.link?.description,
+  ]
+    .filter((value): value is string => Boolean(value?.trim()))
+    .join("\n\n");
+  if (!transcript && !fallbackText) {
+    throw new Error(
+      `video-enrich 阶段三任务缺少转写稿和原始简介: ${stage3Job.id}`,
+    );
   }
 
-  const sourceText = await buildSourceText(
-    stage3Job.transcript,
-    inferenceClient,
-    job.abortSignal,
-  );
+  const sourceText = transcript
+    ? await buildSourceText(transcript, inferenceClient, job.abortSignal)
+    : "";
   const prompt = `你是中文视频内容编辑。请根据原始链接信息和 ASR 口播稿，输出一个严格 JSON 对象，且只包含以下三个字段：
 - title：不超过 30 个汉字的准确标题；如果 ASR 把专有名词识别错了，可结合原始标题/简介纠正，但不要编造。
 - summary：80～180 字的摘要，提炼核心观点、结论和适用场景。
@@ -158,8 +166,12 @@ export async function runVideoEnrich(
 作者：${bookmark.link?.author ?? "(未知)"}
 平台：${bookmark.link?.publisher ?? "(未知)"}
 URL：${bookmark.link?.url ?? "(未知)"}
-口播稿或分段概括：
-${sourceText}`;
+${
+  sourceText
+    ? `口播稿或分段概括：
+${sourceText}`
+    : "ASR 口播稿为空，请仅根据原始标题和简介概括，不要编造未提供的信息。"
+}`;
 
   const result = await inferenceClient.inferFromText(prompt, {
     schema: zVideoEnrichmentResultSchema,
