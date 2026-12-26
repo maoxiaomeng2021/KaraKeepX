@@ -21,6 +21,7 @@ describe("attachment previews", () => {
     expect(getAttachmentPreviewKind(asset("a", "stage3-audio.wav"))).toBe(
       "audio",
     );
+    expect(getAttachmentPreviewKind(asset("md", "wxmp-article.md"))).toBe("md");
     expect(getAttachmentPreviewKind(asset("b", "stage3-transcript.txt"))).toBe(
       "txt",
     );
@@ -45,12 +46,14 @@ describe("attachment previews", () => {
       asset("txt", "transcript.txt"),
       asset("video", "source.mp4", "video"),
       asset("audio", "audio.wav"),
+      asset("md", "article.md"),
       asset("srt", "subtitles.srt"),
       asset("ass", "captions.ass"),
     ]);
 
     expect(result.map(({ kind, asset }) => [kind, asset.id])).toEqual([
       ["audio", "audio"],
+      ["md", "md"],
       ["txt", "txt"],
       ["srt", "srt"],
       ["ass", "ass"],

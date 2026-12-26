@@ -1460,6 +1460,7 @@
     "page_overview": "页面概览",
     "asset_previews": {
       "audio": "音频",
+      "md": "Markdown",
       "txt": "TXT",
       "srt": "SRT",
       "ass": "ASS",

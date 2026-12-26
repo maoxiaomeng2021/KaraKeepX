@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import {
   AudioLines,
   Captions,
+  FileCode,
   FileJson,
   FileText,
   Subtitles,
@@ -14,6 +15,7 @@ export const ATTACHMENT_PREVIEW_ICONS: Record<
   ComponentType<{ className?: string }>
 > = {
   audio: AudioLines,
+  md: FileCode,
   txt: FileText,
   srt: Subtitles,
   ass: Captions,

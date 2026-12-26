@@ -5,6 +5,7 @@ import { Download } from "lucide-react";
 import { getAssetUrl } from "@karakeep/shared/utils/assetUtils";
 
 import { Button } from "@/components/ui/button";
+import { MarkdownReadonly } from "@/components/ui/markdown/markdown-readonly";
 import LoadingSpinner from "@/components/ui/spinner";
 import { useTranslation } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
@@ -173,16 +174,24 @@ export default function AttachmentPreviewSection({
                 {t("preview.asset_previews.truncated")}
               </p>
             ) : null}
-            <pre
-              className={cn(
-                "min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words p-4 text-foreground selection:bg-primary/20 selection:text-foreground",
-                kind === "txt"
-                  ? "font-sans text-sm leading-7"
-                  : "font-mono text-xs leading-relaxed",
-              )}
-            >
-              {displayText}
-            </pre>
+            {kind === "md" ? (
+              <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">
+                <MarkdownReadonly className="max-w-none text-sm leading-7">
+                  {text}
+                </MarkdownReadonly>
+              </div>
+            ) : (
+              <pre
+                className={cn(
+                  "min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words p-4 text-foreground selection:bg-primary/20 selection:text-foreground",
+                  kind === "txt"
+                    ? "font-sans text-sm leading-7"
+                    : "font-mono text-xs leading-relaxed",
+                )}
+              >
+                {displayText}
+              </pre>
+            )}
           </>
         )}
       </div>

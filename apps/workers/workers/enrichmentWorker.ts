@@ -27,6 +27,7 @@ import {
   saveAssetFromFile,
   silentDeleteAsset,
   Stage3Queue,
+  SUPPORTED_UPLOAD_ASSET_TYPES,
   uploadFileToMinio,
   wxmpQueueItemFromProfile,
   zEnrichmentRequestSchema,
@@ -45,6 +46,10 @@ import {
   WECHAT_OFFICIAL_ACCOUNT_PROVIDER_ID,
   XIAOHONGSHU_PROVIDER_ID,
 } from "./crawler/parseProviders/constants";
+import {
+  extractWechatArticleBodyHtml,
+  rewriteWechatLocalMedia,
+} from "./crawler/parseProviders/wechatOfficialAccount/article";
 import {
   extractBilibiliPageNumber,
   resolveBilibiliVideoUrl,
@@ -70,6 +75,16 @@ const IMAGE_EXTENSIONS = new Set([
   ".avif",
   ".gif",
 ]);
+const WECHAT_MEDIA_EXTENSIONS = new Set([
+  ...IMAGE_EXTENSIONS,
+  ".mp4",
+  ".webm",
+  ".mkv",
+  ".mov",
+  ".m4v",
+  ".mp3",
+  ".m4a",
+]);
 
 type EnrichmentStatus =
   | "queued"
@@ -89,6 +104,7 @@ interface EnrichmentContext {
   bookmarkTitle: string | null;
   linkTitle: string | null;
   linkDescription: string | null;
+  bannerAssetId: string | null;
   pipelineRunId?: string;
   integrations: IntegrationsConfig;
   wxmp: WxmpClient;
@@ -282,6 +298,9 @@ function contentTypeForPath(filePath: string): string {
       return ASSET_TYPES.APPLICATION_JSON;
     case ".html":
       return ASSET_TYPES.TEXT_HTML;
+    case ".md":
+    case ".markdown":
+      return ASSET_TYPES.TEXT_MARKDOWN;
     default:
       return "application/octet-stream";
   }
@@ -838,23 +857,63 @@ async function enrichWechatOfficialAccount(
   const data = await readJsonObject(path.join(articleDir, "data.json"));
   const metadata = await readJsonObject(path.join(articleDir, "metadata.json"));
 
-  let html = cleanText(data?.content);
-  if (!html) {
-    const files = await fs.promises.readdir(articleDir);
-    const htmlFile = files.find(
-      (fileName) =>
-        fileName.toLowerCase().endsWith(".html") &&
-        !fileName.toLowerCase().endsWith("_raw.html"),
-    );
-    if (htmlFile) {
-      html = (
-        await fs.promises.readFile(path.join(articleDir, htmlFile), "utf8")
-      ).trim();
-    }
-  }
+  const files = (await fs.promises.readdir(articleDir)).filter(
+    (fileName) => !fileName.startsWith("._"),
+  );
+  const htmlFileName = files.find(
+    (fileName) =>
+      fileName.toLowerCase().endsWith(".html") &&
+      !fileName.toLowerCase().endsWith("_raw.html"),
+  );
+  const localizedHtml = htmlFileName
+    ? (
+        await fs.promises.readFile(path.join(articleDir, htmlFileName), "utf8")
+      ).trim()
+    : null;
+  let html =
+    (localizedHtml ? extractWechatArticleBodyHtml(localizedHtml) : null) ??
+    cleanText(data?.content);
   if (!html) {
     throw new Error("wxmp 公众号文章目录中没有可用的正文 HTML");
   }
+
+  const markdownFileName =
+    cleanText(metadata?.markdown_file) ??
+    files.find((fileName) => fileName.toLowerCase().endsWith(".md")) ??
+    null;
+  const markdownPath = markdownFileName
+    ? path.join(articleDir, path.basename(markdownFileName))
+    : null;
+  let markdownText: string | null = null;
+  if (markdownPath) {
+    try {
+      markdownText = (await fs.promises.readFile(markdownPath, "utf8")).trim();
+    } catch {
+      markdownText = null;
+    }
+  }
+
+  let mediaDir = path.join(articleDir, "media");
+  let mediaEntries: fs.Dirent[];
+  try {
+    mediaEntries = await fs.promises.readdir(mediaDir, {
+      withFileTypes: true,
+    });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    mediaDir = articleDir;
+    mediaEntries = (
+      await fs.promises.readdir(articleDir, { withFileTypes: true })
+    ).filter(
+      (entry) =>
+        entry.isFile() &&
+        WECHAT_MEDIA_EXTENSIONS.has(path.extname(entry.name).toLowerCase()),
+    );
+  }
+  const mediaFiles = mediaEntries
+    .filter((entry) => entry.isFile() && !entry.name.startsWith("._"))
+    .map((entry) => entry.name)
+    .sort();
 
   const title =
     cleanText(data?.title) ??
@@ -878,6 +937,80 @@ async function enrichWechatOfficialAccount(
     publishedDateFromValue(data?.publish_time) ??
     publishedDateFromValue(metadata?.time);
 
+  await cleanupPreviousAssetFiles({
+    userId: ctx.userId,
+    bookmarkId: ctx.bookmarkId,
+    fileNamePrefix: "wxmp-",
+  });
+
+  const mediaAssetIds = new Map<string, string>();
+  const mediaAssets: {
+    fileName: string;
+    assetId: string;
+    contentType: string | null;
+    sizeBytes: number | null;
+    reusedBanner?: boolean;
+  }[] = [];
+  for (const fileName of mediaFiles) {
+    const isCover = /^cover\.[^.]+$/i.test(fileName);
+    if (isCover && ctx.bannerAssetId) {
+      mediaAssetIds.set(fileName, ctx.bannerAssetId);
+      mediaAssets.push({
+        fileName,
+        assetId: ctx.bannerAssetId,
+        contentType: null,
+        sizeBytes: null,
+        reusedBanner: true,
+      });
+      continue;
+    }
+
+    const contentType = contentTypeForPath(fileName);
+    if (!SUPPORTED_UPLOAD_ASSET_TYPES.has(contentType)) {
+      logger.warn(
+        `[Enrichment][${ctx.job.id}] Skipping unsupported WeChat media file ${fileName} (${contentType})`,
+      );
+      continue;
+    }
+
+    const asset = await persistFileAsset({
+      userId: ctx.userId,
+      bookmarkId: ctx.bookmarkId,
+      filePath: path.join(mediaDir, fileName),
+      fileName: `wxmp-media-${fileName}`,
+      contentType,
+      assetType: AssetTypes.USER_UPLOADED,
+    });
+    mediaAssetIds.set(fileName, asset.assetId);
+    mediaAssets.push({
+      fileName,
+      assetId: asset.assetId,
+      contentType: asset.contentType,
+      sizeBytes: asset.sizeBytes,
+    });
+  }
+
+  let markdownAsset: PersistedAsset | null = null;
+  if (markdownText && markdownPath) {
+    const rewrittenMarkdown = rewriteWechatLocalMedia(
+      markdownText,
+      mediaAssetIds,
+    );
+    markdownAsset = await persistBufferAsset({
+      userId: ctx.userId,
+      bookmarkId: ctx.bookmarkId,
+      data: Buffer.from(`${rewrittenMarkdown}\n`, "utf8"),
+      fileName: `wxmp-${path.basename(markdownPath)}`,
+      contentType: ASSET_TYPES.TEXT_MARKDOWN,
+      assetType: AssetTypes.USER_UPLOADED,
+    });
+  } else {
+    logger.warn(
+      `[Enrichment][${ctx.job.id}] wxmp article has no Markdown file for bookmark ${ctx.bookmarkId}`,
+    );
+  }
+
+  html = rewriteWechatLocalMedia(html, mediaAssetIds);
   const contentAssetId = await persistWechatArticleHtml({
     ctx,
     html,
@@ -914,6 +1047,13 @@ async function enrichWechatOfficialAccount(
       title,
       author,
       contentAssetId,
+      markdownAssetId: markdownAsset?.assetId ?? null,
+      markdownFile: markdownAsset?.fileName ?? null,
+      mediaAssets,
+      mediaCount: mediaAssets.length,
+      videoCount: mediaAssets.filter((asset) =>
+        asset.contentType?.startsWith("video/"),
+      ).length,
       articlePath: articleDir,
       textChars: text.length,
     },
@@ -1451,6 +1591,7 @@ async function runEnrichment(job: DequeuedJob<ZEnrichmentRequest>) {
       bookmarkTitle: details.title,
       linkTitle: details.linkTitle,
       linkDescription: details.linkDescription,
+      bannerAssetId: details.imageAssetId ?? null,
       pipelineRunId,
       integrations,
       wxmp: createWxmpClient(integrations.wxmp),

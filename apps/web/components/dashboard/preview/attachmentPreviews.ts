@@ -2,10 +2,17 @@ import type { ZBookmark } from "@karakeep/shared/types/bookmarks";
 
 export type BookmarkAsset = ZBookmark["assets"][number];
 
-export type AttachmentPreviewKind = "audio" | "txt" | "srt" | "ass" | "json";
+export type AttachmentPreviewKind =
+  | "audio"
+  | "md"
+  | "txt"
+  | "srt"
+  | "ass"
+  | "json";
 
 export const ATTACHMENT_PREVIEW_LABEL_KEYS = {
   audio: "preview.asset_previews.audio",
+  md: "preview.asset_previews.md",
   txt: "preview.asset_previews.txt",
   srt: "preview.asset_previews.srt",
   ass: "preview.asset_previews.ass",
@@ -20,6 +27,7 @@ const PREVIEW_KIND_BY_EXTENSION: Record<string, AttachmentPreviewKind> = {
   ".flac": "audio",
   ".ogg": "audio",
   ".opus": "audio",
+  ".md": "md",
   ".txt": "txt",
   ".srt": "srt",
   ".ass": "ass",
@@ -28,10 +36,11 @@ const PREVIEW_KIND_BY_EXTENSION: Record<string, AttachmentPreviewKind> = {
 
 const PREVIEW_KIND_ORDER: Record<AttachmentPreviewKind, number> = {
   audio: 0,
-  txt: 1,
-  srt: 2,
-  ass: 3,
-  json: 4,
+  md: 1,
+  txt: 2,
+  srt: 3,
+  ass: 4,
+  json: 5,
 };
 
 export interface AttachmentPreviewAsset {

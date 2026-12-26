@@ -1575,6 +1575,7 @@
     "page_overview": "Page overview",
     "asset_previews": {
       "audio": "Audio",
+      "md": "Markdown",
       "txt": "TXT",
       "srt": "SRT",
       "ass": "ASS",
