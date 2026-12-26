@@ -124,6 +124,15 @@ export function toPublicIntegrationsConfig(
           accessKeyHint: "",
           hasSecretKey: false,
         },
+    videocaptioner: config.videocaptioner
+      ? {
+          configured: true,
+          baseUrl: config.videocaptioner.baseUrl,
+        }
+      : {
+          configured: false,
+          baseUrl: "",
+        },
   };
 }
 
@@ -135,6 +144,10 @@ export function normalizeMinioEndpoint(endpoint: string): string {
   return normalizeUrl(endpoint);
 }
 
+export function normalizeVideoCaptionerBaseUrl(baseUrl: string): string {
+  return normalizeUrl(baseUrl);
+}
+
 export async function getStoredIntegrationsConfig(
   db: DB,
 ): Promise<IntegrationsConfig> {
@@ -144,7 +157,7 @@ export async function getStoredIntegrationsConfig(
     .where(eq(configTable.key, CONFIG_ROW_KEY))
     .limit(1);
   if (!row) {
-    return { wxmp: null, minio: null };
+    return { wxmp: null, minio: null, videocaptioner: null };
   }
 
   const plaintext = decryptIntegrationConfig(

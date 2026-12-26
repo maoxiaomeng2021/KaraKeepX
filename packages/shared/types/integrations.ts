@@ -36,9 +36,19 @@ export type MinioIntegrationConfig = z.infer<
   typeof zMinioIntegrationConfigSchema
 >;
 
+export const zVideoCaptionerIntegrationConfigSchema = z.object({
+  baseUrl: zIntegrationUrl,
+});
+export type VideoCaptionerIntegrationConfig = z.infer<
+  typeof zVideoCaptionerIntegrationConfigSchema
+>;
+
 export const zIntegrationsConfigSchema = z.object({
   wxmp: zWxmpIntegrationConfigSchema.nullable(),
   minio: zMinioIntegrationConfigSchema.nullable(),
+  videocaptioner: zVideoCaptionerIntegrationConfigSchema
+    .nullable()
+    .default(null),
 });
 export type IntegrationsConfig = z.infer<typeof zIntegrationsConfigSchema>;
 
@@ -57,9 +67,15 @@ export const zPublicMinioIntegrationSchema = z.object({
   hasSecretKey: z.boolean(),
 });
 
+export const zPublicVideoCaptionerIntegrationSchema = z.object({
+  configured: z.boolean(),
+  baseUrl: z.string(),
+});
+
 export const zPublicIntegrationsConfigSchema = z.object({
   wxmp: zPublicWxmpIntegrationSchema,
   minio: zPublicMinioIntegrationSchema,
+  videocaptioner: zPublicVideoCaptionerIntegrationSchema,
 });
 export type PublicIntegrationsConfig = z.infer<
   typeof zPublicIntegrationsConfigSchema
@@ -102,6 +118,32 @@ export const zTestMinioIntegrationSchema = z.object({
 export type TestMinioIntegrationInput = z.infer<
   typeof zTestMinioIntegrationSchema
 >;
+
+export const zSaveVideoCaptionerIntegrationSchema = z.object({
+  baseUrl: zIntegrationUrl,
+});
+export type SaveVideoCaptionerIntegrationInput = z.infer<
+  typeof zSaveVideoCaptionerIntegrationSchema
+>;
+
+export const zTestVideoCaptionerIntegrationSchema = z.object({
+  baseUrl: zIntegrationUrl.optional(),
+});
+export type TestVideoCaptionerIntegrationInput = z.infer<
+  typeof zTestVideoCaptionerIntegrationSchema
+>;
+
+export const zVideoCaptionerStatusSchema = z.object({
+  configured: z.boolean(),
+  online: z.boolean(),
+  baseUrl: z.string(),
+  latencyMs: z.number().nullable(),
+  workerStatus: z.string().nullable(),
+  queueLength: z.number().nullable(),
+  stats: z.record(z.string(), z.number()).nullable(),
+  error: z.string().nullable(),
+});
+export type VideoCaptionerStatus = z.infer<typeof zVideoCaptionerStatusSchema>;
 
 export const zWxmpTaskSchema = z.object({
   id: z.string(),

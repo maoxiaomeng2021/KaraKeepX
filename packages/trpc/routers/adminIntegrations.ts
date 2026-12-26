@@ -3,21 +3,28 @@ import { z } from "zod";
 
 import {
   clearMinioIntegration,
+  clearVideoCaptionerIntegration,
   clearWxmpIntegration,
   createMinioBucket,
   getPublicIntegrationsConfig,
+  getVideoCaptionerStatus,
   listWxmpTasks,
   saveMinioIntegration,
+  saveVideoCaptionerIntegration,
   saveWxmpIntegration,
   testMinioIntegration,
+  testVideoCaptionerIntegration,
   testWxmpIntegration,
 } from "@karakeep/shared-server";
 import {
   zPublicIntegrationsConfigSchema,
   zSaveMinioIntegrationSchema,
+  zSaveVideoCaptionerIntegrationSchema,
   zSaveWxmpIntegrationSchema,
   zTestMinioIntegrationSchema,
+  zTestVideoCaptionerIntegrationSchema,
   zTestWxmpIntegrationSchema,
+  zVideoCaptionerStatusSchema,
   zWxmpTasksResponseSchema,
 } from "@karakeep/shared/types/integrations";
 
@@ -74,6 +81,35 @@ export const adminIntegrationsRouter = router({
     .input(zTestWxmpIntegrationSchema)
     .output(zConnectionTestResult)
     .mutation(async ({ input, ctx }) => testWxmpIntegration(ctx.db, input)),
+
+  saveVideoCaptioner: adminSystemProcedure
+    .input(zSaveVideoCaptionerIntegrationSchema)
+    .output(zPublicIntegrationsConfigSchema)
+    .mutation(async ({ input, ctx }) => {
+      try {
+        return await saveVideoCaptionerIntegration(ctx.db, input);
+      } catch (error) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }),
+
+  clearVideoCaptioner: adminSystemProcedure
+    .output(zPublicIntegrationsConfigSchema)
+    .mutation(async ({ ctx }) => clearVideoCaptionerIntegration(ctx.db)),
+
+  getVideoCaptionerStatus: adminSystemProcedure
+    .output(zVideoCaptionerStatusSchema)
+    .query(async ({ ctx }) => getVideoCaptionerStatus(ctx.db)),
+
+  testVideoCaptioner: adminSystemProcedure
+    .input(zTestVideoCaptionerIntegrationSchema)
+    .output(zVideoCaptionerStatusSchema)
+    .mutation(async ({ input, ctx }) =>
+      testVideoCaptionerIntegration(ctx.db, input),
+    ),
 
   testMinio: adminSystemProcedure
     .input(zTestMinioIntegrationSchema)

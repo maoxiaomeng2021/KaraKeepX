@@ -3,9 +3,13 @@ import type {
   MinioIntegrationConfig,
   PublicIntegrationsConfig,
   SaveMinioIntegrationInput,
+  SaveVideoCaptionerIntegrationInput,
   SaveWxmpIntegrationInput,
   TestMinioIntegrationInput,
+  TestVideoCaptionerIntegrationInput,
   TestWxmpIntegrationInput,
+  VideoCaptionerIntegrationConfig,
+  VideoCaptionerStatus,
   WxmpIntegrationConfig,
   WxmpTasksResponse,
 } from "@karakeep/shared/types/integrations";
@@ -13,11 +17,13 @@ import type {
 import {
   getStoredIntegrationsConfig,
   normalizeMinioEndpoint,
+  normalizeVideoCaptionerBaseUrl,
   normalizeWxmpBaseUrl,
   saveStoredIntegrationsConfig,
   toPublicIntegrationsConfig,
 } from "./config";
 import { ensureMinioBucket, testMinioConnection } from "./minio";
+import { checkVideoCaptionerOnline } from "./videocaptioner";
 import { createWxmpClient } from "./wxmp";
 
 export async function getPublicIntegrationsConfig(
@@ -178,6 +184,75 @@ export async function createMinioBucket(
     };
   }
   return ensureMinioBucket(config);
+}
+
+function resolveVideoCaptionerConfig(
+  stored: VideoCaptionerIntegrationConfig | null,
+  overrides: TestVideoCaptionerIntegrationInput = {},
+): VideoCaptionerIntegrationConfig | null {
+  const rawBaseUrl = overrides.baseUrl?.trim() || stored?.baseUrl;
+  if (!rawBaseUrl) {
+    return null;
+  }
+  try {
+    return {
+      baseUrl: normalizeVideoCaptionerBaseUrl(rawBaseUrl),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function saveVideoCaptionerIntegration(
+  db: DB,
+  input: SaveVideoCaptionerIntegrationInput,
+): Promise<PublicIntegrationsConfig> {
+  const stored = await getStoredIntegrationsConfig(db);
+  const config = resolveVideoCaptionerConfig(stored.videocaptioner, input);
+  if (!config) {
+    throw new Error("VideoCaptioner 服务地址不能为空");
+  }
+  const next = { ...stored, videocaptioner: config };
+  await saveStoredIntegrationsConfig(db, next);
+  return toPublicIntegrationsConfig(next);
+}
+
+export async function clearVideoCaptionerIntegration(
+  db: DB,
+): Promise<PublicIntegrationsConfig> {
+  const stored = await getStoredIntegrationsConfig(db);
+  const next = { ...stored, videocaptioner: null };
+  await saveStoredIntegrationsConfig(db, next);
+  return toPublicIntegrationsConfig(next);
+}
+
+export async function getVideoCaptionerStatus(
+  db: DB,
+  overrides: TestVideoCaptionerIntegrationInput = {},
+): Promise<VideoCaptionerStatus> {
+  const stored = await getStoredIntegrationsConfig(db);
+  const config = resolveVideoCaptionerConfig(stored.videocaptioner, overrides);
+  if (!config) {
+    return {
+      configured: false,
+      online: false,
+      baseUrl:
+        overrides.baseUrl?.trim() ?? stored.videocaptioner?.baseUrl ?? "",
+      latencyMs: null,
+      workerStatus: null,
+      queueLength: null,
+      stats: null,
+      error: null,
+    };
+  }
+  return checkVideoCaptionerOnline(config.baseUrl);
+}
+
+export async function testVideoCaptionerIntegration(
+  db: DB,
+  overrides?: TestVideoCaptionerIntegrationInput,
+): Promise<VideoCaptionerStatus> {
+  return getVideoCaptionerStatus(db, overrides);
 }
 
 export async function listWxmpTasks(db: DB): Promise<WxmpTasksResponse> {

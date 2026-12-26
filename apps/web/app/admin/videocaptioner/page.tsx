@@ -1,0 +1,15 @@
+import type { Metadata } from "next";
+import VideoCaptionerService from "@/components/admin/VideoCaptionerService";
+import { useTranslation } from "@/lib/i18n/server";
+
+export async function generateMetadata(): Promise<Metadata> {
+  // oxlint-disable-next-line rules-of-hooks
+  const { t } = await useTranslation();
+  return {
+    title: `${t("admin.video_captioner_service.title")} | Karakeep`,
+  };
+}
+
+export default function VideoCaptionerServicePage() {
+  return <VideoCaptionerService />;
+}

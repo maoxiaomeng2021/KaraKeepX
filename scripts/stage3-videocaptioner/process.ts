@@ -35,6 +35,7 @@ interface Stage3Config {
   minio: MinioConfig;
   llm: LlmConfig;
   videocaptionerPath?: string;
+  videocaptionerRpcUrl?: string;
   ffmpegPath?: string;
   asrEngine?: string;
   language?: string;
@@ -340,6 +341,126 @@ async function runCommand(
   }
 }
 
+interface RpcTaskRecord {
+  task_id: number;
+  state: string;
+  current_progress?: number;
+  current_message?: string;
+  error?: string | null;
+  summary?: string | null;
+  description?: string | null;
+  summary_path?: string | null;
+  pipeline?: {
+    transcribe_model?: string;
+  } | null;
+}
+
+interface RpcTranscriptionResult {
+  taskId: number;
+  asrEngine: string;
+  rpcSummary: string | null;
+  rpcDescription: string | null;
+  rpcSummaryPath: string | null;
+}
+
+async function transcribeWithRpc(
+  config: Stage3Config,
+  rpcUrl: string,
+  sourcePath: string,
+  rawSrtPath: string,
+  language: string,
+): Promise<RpcTranscriptionResult> {
+  const baseUrl = normalizeBaseUrl(rpcUrl);
+  const sourceBytes = await fs.promises.readFile(sourcePath);
+  const form = new FormData();
+  form.append(
+    "files",
+    new Blob([new Uint8Array(sourceBytes)], { type: "video/mp4" }),
+    path.basename(sourcePath),
+  );
+  form.append("language", language);
+
+  const uploadResponse = await fetch(`${baseUrl}/api/tasks/upload`, {
+    method: "POST",
+    body: form,
+    signal: AbortSignal.timeout((config.timeoutSec ?? 1800) * 1000),
+  });
+  const uploadBody = (await uploadResponse.json().catch(() => ({}))) as {
+    success?: boolean;
+    error?: string;
+    tasks?: RpcTaskRecord[];
+  };
+  if (!uploadResponse.ok || !uploadBody.success || !uploadBody.tasks?.length) {
+    throw new Error(
+      `VideoCaptioner RPC upload failed (${uploadResponse.status}): ${uploadBody.error ?? "no task returned"}`,
+    );
+  }
+
+  const taskId = uploadBody.tasks[0]!.task_id;
+  const deadline = Date.now() + (config.timeoutSec ?? 1800) * 1000;
+  let task: RpcTaskRecord | null = null;
+  while (Date.now() < deadline) {
+    const detailResponse = await fetch(`${baseUrl}/api/tasks/${taskId}`, {
+      method: "GET",
+      signal: AbortSignal.timeout(15_000),
+    });
+    const detailBody = (await detailResponse.json().catch(() => ({}))) as {
+      success?: boolean;
+      task?: RpcTaskRecord;
+      error?: string;
+    };
+    if (!detailResponse.ok || !detailBody.task) {
+      throw new Error(
+        `VideoCaptioner RPC task ${taskId} query failed (${detailResponse.status}): ${detailBody.error ?? "no task"}`,
+      );
+    }
+    task = detailBody.task;
+    const percent = Math.round((task.current_progress ?? 0) / 100);
+    console.error(
+      `[stage3] rpc task ${taskId}: ${task.state} (${percent}%) ${task.current_message ?? ""}`,
+    );
+    if (["completed", "failed", "cancelled"].includes(task.state)) {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+  }
+
+  if (!task) {
+    throw new Error("VideoCaptioner RPC task timed out");
+  }
+  if (task.state !== "completed") {
+    throw new Error(
+      `VideoCaptioner RPC task ${taskId} ended as ${task.state}: ${task.error ?? task.current_message ?? ""}`,
+    );
+  }
+
+  const subtitleResponse = await fetch(
+    `${baseUrl}/api/tasks/${taskId}/file/raw_subtitle_path`,
+    {
+      method: "GET",
+      signal: AbortSignal.timeout(60_000),
+    },
+  );
+  if (!subtitleResponse.ok) {
+    throw new Error(
+      `VideoCaptioner RPC subtitle download failed (${subtitleResponse.status})`,
+    );
+  }
+  const subtitleBytes = Buffer.from(await subtitleResponse.arrayBuffer());
+  if (subtitleBytes.byteLength === 0) {
+    throw new Error("VideoCaptioner RPC returned an empty subtitle file");
+  }
+  await fs.promises.writeFile(rawSrtPath, subtitleBytes);
+
+  return {
+    taskId,
+    asrEngine: task.pipeline?.transcribe_model ?? "B 接口",
+    rpcSummary: task.summary ?? null,
+    rpcDescription: task.description ?? null,
+    rpcSummaryPath: task.summary_path ?? null,
+  };
+}
+
 function parseSrt(srt: string): Array<{ text: string }> {
   return srt
     .replace(/\r\n/g, "\n")
@@ -603,13 +724,18 @@ async function main() {
       throw new Error(`Bookmark ${bookmarkId} is not a link bookmark`);
     }
 
-    const sourceExt = values["source-file"]
-      ? path.extname(values["source-file"] ?? "").toLowerCase() || ".mp4"
+    const rawSourceName = values["source-file"]
+      ? path.basename(values["source-file"]!)
       : values["source-key"]
-        ? path.extname(values["source-key"]).toLowerCase() || ".mp4"
-        : ".mp4";
+        ? path.basename(values["source-key"]!)
+        : "source.mp4";
+    const sourceExt = path.extname(rawSourceName).toLowerCase() || ".mp4";
     const safeExt = /^\.[a-z0-9]+$/.test(sourceExt) ? sourceExt : ".mp4";
-    const sourcePath = path.join(workDir, `source${safeExt}`);
+    const sourceName =
+      rawSourceName && rawSourceName !== "." && rawSourceName !== ".."
+        ? rawSourceName
+        : `source${safeExt}`;
+    const sourcePath = path.join(workDir, sourceName);
 
     if (hasFile) {
       await fs.promises.copyFile(
@@ -660,28 +786,42 @@ async function main() {
     const rawSrtPath = path.join(workDir, "subtitles.raw.srt");
     const subtitlesPath = path.join(workDir, "subtitles.srt");
     const videocaptioner = config.videocaptionerPath ?? "videocaptioner";
-    const asrEngine = config.asrEngine ?? "bijian";
     const language = config.language ?? "zh";
-    console.error(
-      `[stage3] transcribing with VideoCaptioner (${asrEngine}, ${language})`,
-    );
-    await runCommand(
-      videocaptioner,
-      [
-        "transcribe",
+    const rpcUrl =
+      values["videocaptioner-rpc-url"] ?? config.videocaptionerRpcUrl;
+    let rpcResult: RpcTranscriptionResult | null = null;
+    if (rpcUrl) {
+      console.error(`[stage3] transcribing via VideoCaptioner RPC (${rpcUrl})`);
+      rpcResult = await transcribeWithRpc(
+        config,
+        rpcUrl,
         sourcePath,
-        "--asr",
-        asrEngine,
-        "--language",
-        language,
-        "--format",
-        "srt",
-        "-o",
         rawSrtPath,
-        "-q",
-      ],
-      { timeoutMs: (config.timeoutSec ?? 1800) * 1000 },
-    );
+        language,
+      );
+    } else {
+      const cliAsrEngine = config.asrEngine ?? "bijian";
+      console.error(
+        `[stage3] transcribing with VideoCaptioner CLI (${cliAsrEngine}, ${language})`,
+      );
+      await runCommand(
+        videocaptioner,
+        [
+          "transcribe",
+          sourcePath,
+          "--asr",
+          cliAsrEngine,
+          "--language",
+          language,
+          "--format",
+          "srt",
+          "-o",
+          rawSrtPath,
+          "-q",
+        ],
+        { timeoutMs: (config.timeoutSec ?? 1800) * 1000 },
+      );
+    }
 
     if (flags.has("polish-subtitles")) {
       console.error("[stage3] polishing subtitles with VideoCaptioner LLM");
@@ -743,10 +883,14 @@ async function main() {
         "视频内容";
       metadata = {
         title: fallbackTitle.slice(0, 120),
-        summary: transcript.replace(/\s+/g, " ").slice(0, 180),
-        description: (bookmark.content.description ?? transcript)
-          .replace(/\s+/g, " ")
-          .slice(0, 500),
+        summary:
+          rpcResult?.rpcSummary ??
+          transcript.replace(/\s+/g, " ").slice(0, 180),
+        description:
+          rpcResult?.rpcDescription ??
+          (bookmark.content.description ?? transcript)
+            .replace(/\s+/g, " ")
+            .slice(0, 500),
       };
     }
 
@@ -816,10 +960,12 @@ async function main() {
       sourceUrl: bookmark.content.url ?? null,
       processedAt: new Date().toISOString(),
       videocaptioner: {
-        asrEngine,
+        mode: rpcResult ? "rpc" : "cli",
+        asrEngine: rpcResult?.asrEngine ?? config.asrEngine ?? "bijian",
         language,
         subtitleCount: segments.length,
         polished: flags.has("polish-subtitles"),
+        ...(rpcResult ? { rpcTaskId: rpcResult.taskId } : {}),
       },
       llm: {
         model: config.llm.model,

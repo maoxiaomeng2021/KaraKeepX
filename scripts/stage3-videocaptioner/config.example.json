@@ -14,5 +14,6 @@
   },
   "videocaptionerPath": "/Users/maomao/.venvs/videocaptioner/bin/videocaptioner",
   "asrEngine": "bijian",
-  "language": "zh"
+  "language": "zh",
+  "videocaptionerRpcUrl": "http://127.0.0.1:5055"
 }

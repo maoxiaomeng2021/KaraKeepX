@@ -44,6 +44,9 @@ describe("public integration configuration", () => {
         accessKey: "AKIAEXAMPLE1234",
         secretKey: "minio-secret",
       },
+      videocaptioner: {
+        baseUrl: "http://192.168.1.10:5055",
+      },
     });
 
     expect(publicConfig.wxmp).toEqual({
@@ -58,6 +61,10 @@ describe("public integration configuration", () => {
       bucket: "karakeep-staging",
       accessKeyHint: "AK••••34",
       hasSecretKey: true,
+    });
+    expect(publicConfig.videocaptioner).toEqual({
+      configured: true,
+      baseUrl: "http://192.168.1.10:5055",
     });
     expect(JSON.stringify(publicConfig)).not.toContain("wxmp-password");
     expect(JSON.stringify(publicConfig)).not.toContain("minio-secret");

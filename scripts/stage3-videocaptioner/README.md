@@ -16,6 +16,7 @@ Required:
 Optional:
 
 - `--config <path>` — defaults to `~/.config/karakeep-stage3/config.json`
+- `--videocaptioner-rpc-url <url>` — use a running VideoCaptioner RPC server instead of the local CLI
 - `--polish-subtitles` — additionally run VideoCaptioner's LLM subtitle correction
 - `--work-dir <path>` — place temporary work under this directory
 - `--keep-work-dir` — keep the generated temporary files
@@ -34,6 +35,10 @@ The processor produces and uploads these artifacts to MinIO under `stage3/<bookm
 | `subtitles` | `userUploaded` | `application/x-subrip` |
 | `transcript` | `userUploaded` | `text/plain` |
 | `metadata` | `userUploaded` | `application/json` |
+
+When `videocaptionerRpcUrl` (or `--videocaptioner-rpc-url`) is configured, the script uploads the source to
+`POST /api/tasks/upload`, polls `GET /api/tasks/:taskId`, and downloads the raw SRT through
+`GET /api/tasks/:taskId/file/raw_subtitle_path`. The local VideoCaptioner CLI remains the default when no RPC URL is configured.
 
 It also updates the bookmark through Karakeep's existing API:
 

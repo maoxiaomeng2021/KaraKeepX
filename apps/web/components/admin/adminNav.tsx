@@ -1,5 +1,12 @@
 import type { TFunction } from "i18next";
-import { Activity, ListChecks, Server, Users, Wrench } from "lucide-react";
+import {
+  Activity,
+  ListChecks,
+  Server,
+  Users,
+  Video,
+  Wrench,
+} from "lucide-react";
 
 import type { SectionNavGroup } from "@/components/settings/SectionNav";
 
@@ -33,6 +40,11 @@ export function adminNavGroups(t: TFunction): SectionNavGroup[] {
           name: t("admin.wxmp_service.nav"),
           icon: <Server className="size-4" />,
           path: "/admin/wxmp",
+        },
+        {
+          name: t("admin.video_captioner_service.nav"),
+          icon: <Video className="size-4" />,
+          path: "/admin/videocaptioner",
         },
       ],
     },
