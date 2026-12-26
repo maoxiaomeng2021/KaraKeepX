@@ -677,6 +677,7 @@ export const bookmarksAppRouter = router({
           favourited: boolean;
           note: string | null;
           summary: string | null;
+          summarizationStatus: "success" | "pending" | "failure";
           createdAt: Date;
           modifiedAt: Date; // Always update modifiedAt
         }> = {
@@ -696,6 +697,9 @@ export const bookmarksAppRouter = router({
         }
         if (input.summary !== undefined) {
           commonUpdateData.summary = input.summary;
+          commonUpdateData.summarizationStatus = input.summary
+            ? "success"
+            : "pending";
         }
         if (input.createdAt !== undefined) {
           commonUpdateData.createdAt = input.createdAt;

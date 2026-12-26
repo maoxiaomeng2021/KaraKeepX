@@ -273,6 +273,7 @@ describe("Bookmark Routes", () => {
     expect(res.title).toEqual("New Title");
     expect(res.note).toEqual("Test Note");
     expect(res.summary).toEqual("Test Summary");
+    expect(res.summarizationStatus).toEqual("success");
     expect(res.createdAt).toEqual(newDate);
 
     // Update link-specific fields

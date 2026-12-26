@@ -12,12 +12,28 @@ export const enum ASSET_TYPES {
   VIDEO_MP4 = "video/mp4",
   VIDEO_WEBM = "video/webm",
   VIDEO_MKV = "video/x-matroska",
+
+  AUDIO_MP3 = "audio/mpeg",
+  AUDIO_MP4 = "audio/mp4",
+  AUDIO_WAV = "audio/wav",
+
+  TEXT_PLAIN = "text/plain",
+  TEXT_MARKDOWN = "text/markdown",
+  TEXT_VTT = "text/vtt",
+  APPLICATION_JSON = "application/json",
+  APPLICATION_SUBRIP = "application/x-subrip",
 }
 
 export const VIDEO_ASSET_TYPES: Set<string> = new Set<string>([
   ASSET_TYPES.VIDEO_MP4,
   ASSET_TYPES.VIDEO_WEBM,
   ASSET_TYPES.VIDEO_MKV,
+]);
+
+export const AUDIO_ASSET_TYPES: Set<string> = new Set<string>([
+  ASSET_TYPES.AUDIO_MP3,
+  ASSET_TYPES.AUDIO_MP4,
+  ASSET_TYPES.AUDIO_WAV,
 ]);
 
 export const IMAGE_ASSET_TYPES: Set<string> = new Set<string>([
@@ -31,7 +47,13 @@ export const IMAGE_ASSET_TYPES: Set<string> = new Set<string>([
 export const SUPPORTED_UPLOAD_ASSET_TYPES: Set<string> = new Set<string>([
   ...IMAGE_ASSET_TYPES,
   ...VIDEO_ASSET_TYPES,
+  ...AUDIO_ASSET_TYPES,
   ASSET_TYPES.TEXT_HTML,
+  ASSET_TYPES.TEXT_PLAIN,
+  ASSET_TYPES.TEXT_MARKDOWN,
+  ASSET_TYPES.TEXT_VTT,
+  ASSET_TYPES.APPLICATION_JSON,
+  ASSET_TYPES.APPLICATION_SUBRIP,
   ASSET_TYPES.APPLICATION_PDF,
 ]);
 
