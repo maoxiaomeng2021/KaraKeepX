@@ -19,10 +19,39 @@ import type {
   RunnerOptions,
 } from "@karakeep/shared/queueing";
 import serverConfig from "@karakeep/shared/config";
+import logger from "@karakeep/shared/logger";
 import {
   QueueRetryAfterError,
   queueOptionsEqual,
 } from "@karakeep/shared/queueing";
+
+/**
+ * A job still marked as running when a new worker process starts must belong to
+ * a previous process that is no longer alive. Put it back on the queue right
+ * away instead of waiting for its lease to expire, and refund the interrupted
+ * attempt so a crash doesn't consume a retry.
+ */
+export function recoverInterruptedLitequeJobs(
+  db: Pick<ReturnType<typeof buildDBClient>, "$client">,
+  nowMs = Date.now(),
+): number {
+  const result = db.$client
+    .prepare(
+      `
+      UPDATE tasks
+      SET status = 'pending',
+          expireAt = NULL,
+          availableAt = ?,
+          numRunsLeft = CASE
+            WHEN numRunsLeft < maxNumRuns THEN numRunsLeft + 1
+            ELSE numRunsLeft
+          END
+      WHERE status = 'running'
+      `,
+    )
+    .run(nowMs);
+  return result.changes;
+}
 
 class LitequeQueueWrapper<T> implements Queue<T> {
   constructor(
@@ -71,6 +100,12 @@ class LitequeQueueClient implements QueueClient {
 
   async prepare(): Promise<void> {
     migrateDB(this.db);
+    const recovered = recoverInterruptedLitequeJobs(this.db);
+    if (recovered > 0) {
+      logger.warn(
+        `[queue-liteque] Requeued ${recovered} interrupted job(s) after restart`,
+      );
+    }
   }
 
   async start(): Promise<void> {
