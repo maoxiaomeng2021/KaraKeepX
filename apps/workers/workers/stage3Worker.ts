@@ -412,19 +412,9 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
           integrations.videocaptioner.baseUrl,
           rpcTaskId,
         );
-        if (["failed", "cancelled"].includes(existingTask.state)) {
-          rpcTaskId = null;
-          await updateStage3Job(jobRowId, {
-            rpcTaskId: null,
-            progress: 5,
-            stage: "create_rpc_task",
-            error: null,
-          });
-        } else {
-          logger.info(
-            `[Stage3][${job.id}] Resuming RPC task ${rpcTaskId} for bookmark ${bookmarkId}`,
-          );
-        }
+        logger.info(
+          `[Stage3][${job.id}] Resuming RPC task ${rpcTaskId} for bookmark ${bookmarkId} (state=${existingTask.state})`,
+        );
       } catch {
         rpcTaskId = null;
         await updateStage3Job(jobRowId, {
@@ -487,18 +477,23 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
     if (!task) {
       throw new Error("等待 VideoCaptioner RPC 任务超时");
     }
-    if (task.state !== "completed") {
-      throw new Error(
-        `VideoCaptioner RPC 任务 ${rpcTaskId} 结束状态为 ${task.state}: ${task.error ?? task.current_message ?? ""}`,
+    const rpcFailed = task.state !== "completed";
+    const rpcError = rpcFailed
+      ? (task.error ?? task.current_message ?? `RPC 任务状态: ${task.state}`)
+      : null;
+    if (rpcFailed) {
+      logger.warn(
+        `[Stage3][${job.id}] RPC task ${rpcTaskId} ended as ${task.state}; continuing with available media artifacts and metadata fallback: ${rpcError}`,
       );
     }
 
     await updateStage3Job(jobRowId, {
       status: "downloading",
       progress: 75,
-      stage: "download_artifacts",
+      stage: rpcFailed ? "rpc_failed_fallback" : "download_artifacts",
       rpcSummary: task.summary?.trim() || null,
       rpcDescription: task.description?.trim() || null,
+      error: rpcError,
     });
 
     tempDir = await fs.promises.mkdtemp(
@@ -506,9 +501,13 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
     );
 
     const rawSrtPath = path.join(tempDir, "subtitles.raw.srt");
-    let asrEmpty = !task.raw_subtitle_path;
-    let asrError = asrEmpty ? "RPC 任务未产出 raw_subtitle_path" : null;
-    if (task.raw_subtitle_path) {
+    let asrEmpty = rpcFailed || !task.raw_subtitle_path;
+    let asrError = rpcFailed
+      ? rpcError
+      : asrEmpty
+        ? "RPC 任务未产出 raw_subtitle_path"
+        : null;
+    if (!rpcFailed && task.raw_subtitle_path) {
       try {
         const subtitleBytes = await streamRpcFile(
           integrations.videocaptioner.baseUrl,
@@ -694,6 +693,9 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
         mode: "rpc-url",
         rpcTaskId,
         rpcTraceId: task.trace_id ?? prepared.traceId,
+        rpcState: task.state,
+        rpcFailed,
+        rpcError,
         asrEngine:
           typeof task.pipeline?.transcribe_model === "string"
             ? task.pipeline.transcribe_model
