@@ -25,6 +25,8 @@ import { READER_FONT_FAMILIES } from "@karakeep/shared/types/readers";
 import { getBookmarkDisplayTitle } from "@karakeep/shared/utils/bookmarkUtils";
 
 import ArticleTitleBlock, { useTitleScrolledAway } from "./ArticleTitleBlock";
+import { parseAttachmentPreviewSectionId } from "./attachmentPreviews";
+import AttachmentPreviewSection from "./AttachmentPreviewSection";
 import { contentRendererRegistry } from "./content-renderers";
 import { ICON_CONTROL_CLASS } from "./IconControl";
 import LinkViewMenu from "./LinkViewMenu";
@@ -166,6 +168,11 @@ export default function LinkContentSection({
     throw new Error("Invalid content type");
   }
 
+  const attachmentAssetId = parseAttachmentPreviewSectionId(section);
+  const attachmentAsset = attachmentAssetId
+    ? bookmark.assets.find((asset) => asset.id === attachmentAssetId)
+    : undefined;
+
   let content;
 
   // Check if current section is a custom renderer
@@ -220,6 +227,13 @@ export default function LinkContentSection({
     content = <PDFSection link={bookmark.content} />;
   } else if (section === "screenshot") {
     content = <ScreenshotSection link={bookmark.content} />;
+  } else if (attachmentAsset) {
+    content = (
+      <AttachmentPreviewSection
+        key={attachmentAsset.id}
+        asset={attachmentAsset}
+      />
+    );
   } else {
     content = (
       <SavedPageOverview

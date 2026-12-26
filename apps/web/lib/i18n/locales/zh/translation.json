@@ -1448,6 +1448,19 @@
     "cached_content": "缓存内容",
     "reader_view": "阅读器视图",
     "page_overview": "页面概览",
+    "asset_previews": {
+      "audio": "音频",
+      "txt": "TXT",
+      "srt": "SRT",
+      "ass": "ASS",
+      "json": "JSON",
+      "loading": "正在加载预览…",
+      "load_error": "无法加载文件内容",
+      "retry": "重试",
+      "truncated": "文件较大，仅显示前一部分；请下载查看完整内容。",
+      "download": "下载原文件",
+      "not_supported": "暂不支持预览此文件"
+    },
     "try_reader_view": "试试阅读器视图",
     "archived_page": "已保存的页面",
     "tabs": {

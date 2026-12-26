@@ -40,6 +40,12 @@ import {
   usePreserveOfflineCopy,
 } from "@karakeep/shared-react/hooks/bookmarks";
 
+import {
+  ATTACHMENT_PREVIEW_LABEL_KEYS,
+  attachmentPreviewSectionId,
+  getAttachmentPreviewAssets,
+} from "./attachmentPreviews";
+import { ATTACHMENT_PREVIEW_ICONS } from "./attachmentPreviewIcons";
 import type { ContentRenderer } from "./content-renderers";
 import { IconTooltip } from "./IconControl";
 import ReaderSettingsPopover from "./ReaderSettingsPopover";
@@ -134,6 +140,11 @@ export default function LinkViewMenu({
     session?.user?.id === bookmark.userId && !clientConfig.demoMode;
   const hasArchive =
     link.fullPageArchiveAssetId ?? link.precrawledArchiveAssetId;
+  const previewAssets = getAttachmentPreviewAssets(bookmark.assets);
+  const previewKindCounts = new Map<string, number>();
+  for (const { kind } of previewAssets) {
+    previewKindCounts.set(kind, (previewKindCounts.get(kind) ?? 0) + 1);
+  }
 
   const views: ViewOption[] = [
     ...availableRenderers.map((renderer) => ({
@@ -180,6 +191,19 @@ export default function LinkViewMenu({
       label: t("common.video"),
       available: !!link.videoAssetId,
     },
+    ...previewAssets.map(({ asset, kind }) => {
+      const kindLabel = t(ATTACHMENT_PREVIEW_LABEL_KEYS[kind]);
+      return {
+        id: attachmentPreviewSectionId(asset.id),
+        icon: ATTACHMENT_PREVIEW_ICONS[kind],
+        label:
+          (previewKindCounts.get(kind) ?? 0) > 1 && asset.fileName
+            ? `${kindLabel} · ${asset.fileName}`
+            : kindLabel,
+        shortLabel: kindLabel,
+        available: true,
+      };
+    }),
   ];
 
   const missingCopies = canMakeCopies
