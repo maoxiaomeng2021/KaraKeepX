@@ -293,8 +293,25 @@ export const zPipelineRunSchema = z.object({
 });
 export type PipelineRun = z.infer<typeof zPipelineRunSchema>;
 
+export const zPipelineRunMetricsSchema = z.object({
+  total: z.number().int().nonnegative(),
+  running: z.number().int().nonnegative(),
+  completed: z.number().int().nonnegative(),
+  failed: z.number().int().nonnegative(),
+  cancelled: z.number().int().nonnegative(),
+  totalRetries: z.number().int().nonnegative(),
+  averageDurationMs: z.number().int().nonnegative().nullable(),
+});
+export type PipelineRunMetrics = z.infer<typeof zPipelineRunMetricsSchema>;
+
+export const zPipelineRunsQuerySchema = zTaskPaginationQuerySchema.extend({
+  status: zPipelineRunStatusSchema.optional(),
+});
+export type PipelineRunsQuery = z.infer<typeof zPipelineRunsQuerySchema>;
+
 export const zPipelineRunsResponseSchema = z.object({
   runs: z.array(zPipelineRunSchema),
+  metrics: zPipelineRunMetricsSchema,
   page: z.number().int().min(1),
   pageSize: z.number().int().min(1),
   total: z.number().int().nonnegative(),

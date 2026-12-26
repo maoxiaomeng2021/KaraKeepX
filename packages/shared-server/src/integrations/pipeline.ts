@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, sql } from "drizzle-orm";
 
 import type { DB } from "@karakeep/db";
 import {
@@ -9,10 +9,11 @@ import {
 } from "@karakeep/db/schema";
 import type {
   PipelineRun,
+  PipelineRunMetrics,
+  PipelineRunsQuery,
   PipelineRunsResponse,
   PipelineStage,
   PipelineStageStatus,
-  TaskPaginationQuery,
 } from "@karakeep/shared/types/integrations";
 
 const PIPELINE_STAGES = [1, 2, 3, 4] as const;
@@ -72,13 +73,46 @@ function pendingStage(stage: StageNumber): PipelineStage {
 
 export async function listPipelineRuns(
   db: DB,
-  opts: Partial<TaskPaginationQuery> = {},
+  opts: Partial<PipelineRunsQuery> = {},
 ): Promise<PipelineRunsResponse> {
   const requestedPage = clampPage(opts.page);
   const pageSize = clampPageSize(opts.pageSize);
+  const statusFilter = opts.status;
+  const statusCondition = statusFilter
+    ? eq(bookmarkPipelineRuns.status, statusFilter)
+    : undefined;
+
+  const [metricsRow] = await db
+    .select({
+      total: count(),
+      running: sql<number>`sum(case when ${bookmarkPipelineRuns.status} = 'running' then 1 else 0 end)`,
+      completed: sql<number>`sum(case when ${bookmarkPipelineRuns.status} = 'completed' then 1 else 0 end)`,
+      failed: sql<number>`sum(case when ${bookmarkPipelineRuns.status} = 'failed' then 1 else 0 end)`,
+      cancelled: sql<number>`sum(case when ${bookmarkPipelineRuns.status} = 'cancelled' then 1 else 0 end)`,
+      totalRetries: sql<number>`coalesce(sum(${bookmarkPipelineRuns.totalRetries}), 0)`,
+      averageDurationMs: sql<
+        number | null
+      >`avg(case when ${bookmarkPipelineRuns.durationMs} is not null then ${bookmarkPipelineRuns.durationMs} end)`,
+    })
+    .from(bookmarkPipelineRuns);
+  const metrics: PipelineRunMetrics = {
+    total: Number(metricsRow?.total ?? 0),
+    running: Number(metricsRow?.running ?? 0),
+    completed: Number(metricsRow?.completed ?? 0),
+    failed: Number(metricsRow?.failed ?? 0),
+    cancelled: Number(metricsRow?.cancelled ?? 0),
+    totalRetries: Number(metricsRow?.totalRetries ?? 0),
+    averageDurationMs:
+      metricsRow?.averageDurationMs === null ||
+      metricsRow?.averageDurationMs === undefined
+        ? null
+        : Math.max(0, Math.round(Number(metricsRow.averageDurationMs))),
+  };
+
   const totalRow = await db
     .select({ value: count() })
-    .from(bookmarkPipelineRuns);
+    .from(bookmarkPipelineRuns)
+    .where(statusCondition);
   const total = totalRow[0]?.value ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(requestedPage, totalPages);
@@ -103,6 +137,7 @@ export async function listPipelineRuns(
     .from(bookmarkPipelineRuns)
     .leftJoin(bookmarks, eq(bookmarkPipelineRuns.bookmarkId, bookmarks.id))
     .leftJoin(bookmarkLinks, eq(bookmarks.id, bookmarkLinks.id))
+    .where(statusCondition)
     .orderBy(
       desc(bookmarkPipelineRuns.startedAt),
       desc(bookmarkPipelineRuns.id),
@@ -188,6 +223,7 @@ export async function listPipelineRuns(
 
   return {
     runs,
+    metrics,
     page,
     pageSize,
     total,

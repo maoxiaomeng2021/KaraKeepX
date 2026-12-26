@@ -9,12 +9,15 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { toast } from "@/components/ui/sonner";
 import { useTranslation } from "@/lib/i18n/client";
+import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 
 import { useTRPC } from "@karakeep/shared-react/trpc";
 import type {
   PipelineRun,
+  PipelineRunMetrics,
+  PipelineRunStatus,
   PipelineStage,
   PipelineStageStatus,
 } from "@karakeep/shared/types/integrations";
@@ -45,6 +48,38 @@ const RUN_STATUS_KEYS = {
   failed: "admin.pipeline_service.run_status_failed",
   cancelled: "admin.pipeline_service.run_status_cancelled",
 } as const;
+
+const STATUS_FILTERS = [
+  {
+    status: undefined,
+    labelKey: "admin.pipeline_service.filter_all",
+    metricKey: "total",
+  },
+  {
+    status: "running",
+    labelKey: RUN_STATUS_KEYS.running,
+    metricKey: "running",
+  },
+  {
+    status: "completed",
+    labelKey: RUN_STATUS_KEYS.completed,
+    metricKey: "completed",
+  },
+  {
+    status: "failed",
+    labelKey: RUN_STATUS_KEYS.failed,
+    metricKey: "failed",
+  },
+  {
+    status: "cancelled",
+    labelKey: RUN_STATUS_KEYS.cancelled,
+    metricKey: "cancelled",
+  },
+] as const satisfies readonly {
+  status: PipelineRunStatus | undefined;
+  labelKey: string;
+  metricKey: keyof PipelineRunMetrics;
+}[];
 
 function stageKey(stage: number) {
   return STAGE_KEYS[Math.min(4, Math.max(1, stage)) as keyof typeof STAGE_KEYS];
@@ -89,6 +124,32 @@ function formatTime(value: string | null): string {
   if (!value) return "—";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+}
+
+function MetricCard({
+  label,
+  value,
+  tone = "default",
+}: {
+  label: string;
+  value: string | number;
+  tone?: "default" | "active" | "success" | "danger";
+}) {
+  return (
+    <div className="rounded-md border bg-background/50 px-3 py-2">
+      <p className="text-[11px] text-muted-foreground">{label}</p>
+      <p
+        className={cn(
+          "mt-0.5 text-lg font-semibold tabular-nums",
+          tone === "active" && "text-primary",
+          tone === "success" && "text-emerald-600 dark:text-emerald-400",
+          tone === "danger" && "text-destructive",
+        )}
+      >
+        {value}
+      </p>
+    </div>
+  );
 }
 
 function StageCard({
@@ -287,11 +348,14 @@ export default function PipelineRuns() {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [statusFilter, setStatusFilter] = useState<
+    PipelineRunStatus | undefined
+  >(undefined);
   const [retryingKey, setRetryingKey] = useState<string | null>(null);
 
   const runsQuery = useQuery(
     api.admin.integrations.listPipelineRuns.queryOptions(
-      { page, pageSize },
+      { page, pageSize, status: statusFilter },
       {
         refetchInterval: 5_000,
         refetchOnWindowFocus: false,
@@ -328,17 +392,58 @@ export default function PipelineRuns() {
     retryStage.mutate({ runId, stage });
   };
 
+  const selectStatusFilter = (nextStatus: PipelineRunStatus | undefined) => {
+    setStatusFilter(nextStatus);
+    setPage(1);
+  };
+
   const data = runsQuery.data;
+  const metrics = data?.metrics;
 
   return (
     <div className="flex flex-col gap-4">
-      <AdminCard className="space-y-2">
-        <h1 className="text-xl font-semibold">
-          {t("admin.pipeline_service.title")}
-        </h1>
-        <p className="max-w-3xl text-sm text-muted-foreground">
-          {t("admin.pipeline_service.description")}
-        </p>
+      <AdminCard className="space-y-4">
+        <div className="space-y-2">
+          <h1 className="text-xl font-semibold">
+            {t("admin.pipeline_service.title")}
+          </h1>
+          <p className="max-w-3xl text-sm text-muted-foreground">
+            {t("admin.pipeline_service.description")}
+          </p>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
+          <MetricCard
+            label={t("admin.pipeline_service.metrics_total")}
+            value={metrics?.total ?? "—"}
+          />
+          <MetricCard
+            label={t("admin.pipeline_service.metrics_running")}
+            value={metrics?.running ?? "—"}
+            tone="active"
+          />
+          <MetricCard
+            label={t("admin.pipeline_service.metrics_completed")}
+            value={metrics?.completed ?? "—"}
+            tone="success"
+          />
+          <MetricCard
+            label={t("admin.pipeline_service.metrics_failed")}
+            value={metrics?.failed ?? "—"}
+            tone="danger"
+          />
+          <MetricCard
+            label={t("admin.pipeline_service.metrics_cancelled")}
+            value={metrics?.cancelled ?? "—"}
+          />
+          <MetricCard
+            label={t("admin.pipeline_service.metrics_average_duration")}
+            value={metrics ? formatDuration(metrics.averageDurationMs) : "—"}
+          />
+          <MetricCard
+            label={t("admin.pipeline_service.metrics_total_retries")}
+            value={metrics?.totalRetries ?? "—"}
+          />
+        </div>
       </AdminCard>
 
       <AdminCard className="space-y-4">
@@ -364,11 +469,39 @@ export default function PipelineRuns() {
           </Button>
         </div>
 
+        <div
+          role="group"
+          className="flex flex-wrap items-center gap-1.5"
+          aria-label={t("admin.pipeline_service.status_filter")}
+        >
+          {STATUS_FILTERS.map((filter) => {
+            const active = statusFilter === filter.status;
+            return (
+              <Button
+                key={filter.metricKey}
+                variant={active ? "default" : "outline"}
+                size="sm"
+                aria-pressed={active}
+                onClick={() => selectStatusFilter(filter.status)}
+              >
+                {t(filter.labelKey)}
+                <span className="ml-1 text-xs tabular-nums opacity-80">
+                  {metrics?.[filter.metricKey] ?? 0}
+                </span>
+              </Button>
+            );
+          })}
+        </div>
+
         {!data ? (
           <p className="text-sm text-muted-foreground">…</p>
         ) : data.runs.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            {t("admin.pipeline_service.empty")}
+            {t(
+              statusFilter
+                ? "admin.pipeline_service.empty_filtered"
+                : "admin.pipeline_service.empty",
+            )}
           </p>
         ) : (
           <>

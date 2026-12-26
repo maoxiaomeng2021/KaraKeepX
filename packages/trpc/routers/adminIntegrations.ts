@@ -27,6 +27,7 @@ import {
   testWxmpIntegration,
 } from "@karakeep/shared-server";
 import {
+  zPipelineRunsQuerySchema,
   zPipelineRunsResponseSchema,
   zPublicIntegrationsConfigSchema,
   zRetryPipelineStageSchema,
@@ -163,7 +164,7 @@ export const adminIntegrationsRouter = router({
     .query(async ({ input, ctx }) => listVideoCaptionerTasks(ctx.db, input)),
 
   listPipelineRuns: adminSystemProcedure
-    .input(zTaskPaginationQuerySchema.optional())
+    .input(zPipelineRunsQuerySchema.optional())
     .output(zPipelineRunsResponseSchema)
     .query(async ({ input, ctx }) => listPipelineRuns(ctx.db, input)),
 
