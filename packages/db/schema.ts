@@ -457,6 +457,19 @@ export const bookmarkEnrichments = sqliteTable(
   ],
 );
 
+export const bookmarkWxmpTaskLinks = sqliteTable(
+  "bookmarkWxmpTaskLinks",
+  {
+    wxmpTaskId: text("wxmpTaskId").notNull().primaryKey(),
+    bookmarkId: text("bookmarkId")
+      .notNull()
+      .references(() => bookmarks.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull().default("wechat-channels"),
+    createdAt: createdAtField(),
+  },
+  (tb) => [index("bookmarkWxmpTaskLinks_bookmarkId_idx").on(tb.bookmarkId)],
+);
+
 export const bookmarkStage3Jobs = sqliteTable(
   "bookmarkStage3Jobs",
   {

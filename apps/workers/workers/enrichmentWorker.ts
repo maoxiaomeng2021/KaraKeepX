@@ -4,7 +4,10 @@ import * as path from "node:path";
 import { eq } from "drizzle-orm";
 
 import { db } from "@karakeep/db";
-import { bookmarkEnrichments } from "@karakeep/db/schema";
+import {
+  bookmarkEnrichments,
+  bookmarkWxmpTaskLinks,
+} from "@karakeep/db/schema";
 import {
   addLogFields,
   createWxmpClient,
@@ -224,6 +227,18 @@ async function runEnrichment(job: DequeuedJob<ZEnrichmentRequest>) {
     if (!wxmpTaskId) {
       throw new Error("wxmp 队列没有返回 taskId");
     }
+
+    await db
+      .insert(bookmarkWxmpTaskLinks)
+      .values({
+        wxmpTaskId: String(wxmpTaskId),
+        bookmarkId,
+        provider,
+      })
+      .onConflictDoUpdate({
+        target: bookmarkWxmpTaskLinks.wxmpTaskId,
+        set: { bookmarkId, provider },
+      });
 
     await updateJob(jobRowId, {
       status: "downloading",

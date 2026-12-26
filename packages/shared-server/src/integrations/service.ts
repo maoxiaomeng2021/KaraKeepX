@@ -1,4 +1,7 @@
+import { inArray } from "drizzle-orm";
+
 import type { DB } from "@karakeep/db";
+import { bookmarkWxmpTaskLinks } from "@karakeep/db/schema";
 import type {
   MinioIntegrationConfig,
   PublicIntegrationsConfig,
@@ -11,6 +14,7 @@ import type {
   VideoCaptionerIntegrationConfig,
   VideoCaptionerStatus,
   WxmpIntegrationConfig,
+  WxmpTask,
   WxmpTasksResponse,
 } from "@karakeep/shared/types/integrations";
 
@@ -255,6 +259,26 @@ export async function testVideoCaptionerIntegration(
   return getVideoCaptionerStatus(db, overrides);
 }
 
+export function attachWxmpTaskBookmarkRefs(
+  tasks: WxmpTask[],
+  links: { wxmpTaskId: string | null; bookmarkId: string }[],
+): WxmpTask[] {
+  const bookmarkByWxmpTaskId = new Map<string, string>();
+  for (const link of links) {
+    if (link.wxmpTaskId) {
+      bookmarkByWxmpTaskId.set(link.wxmpTaskId, link.bookmarkId);
+    }
+  }
+  return tasks.map((task) => {
+    const bookmarkId = bookmarkByWxmpTaskId.get(task.id) ?? null;
+    return {
+      ...task,
+      bookmarkId,
+      traceId: bookmarkId ? `karakeep:stage3:${bookmarkId}` : null,
+    };
+  });
+}
+
 export async function listWxmpTasks(db: DB): Promise<WxmpTasksResponse> {
   const stored = await getStoredIntegrationsConfig(db);
   if (!stored.wxmp) {
@@ -268,7 +292,22 @@ export async function listWxmpTasks(db: DB): Promise<WxmpTasksResponse> {
   }
 
   try {
-    return await createWxmpClient(stored.wxmp).listQueueTasks();
+    const result = await createWxmpClient(stored.wxmp).listQueueTasks();
+    const taskIds = result.tasks.map((task) => task.id);
+    if (taskIds.length === 0) {
+      return result;
+    }
+    const links = await db
+      .select({
+        wxmpTaskId: bookmarkWxmpTaskLinks.wxmpTaskId,
+        bookmarkId: bookmarkWxmpTaskLinks.bookmarkId,
+      })
+      .from(bookmarkWxmpTaskLinks)
+      .where(inArray(bookmarkWxmpTaskLinks.wxmpTaskId, taskIds));
+    return {
+      ...result,
+      tasks: attachWxmpTaskBookmarkRefs(result.tasks, links),
+    };
   } catch (error) {
     return {
       configured: true,

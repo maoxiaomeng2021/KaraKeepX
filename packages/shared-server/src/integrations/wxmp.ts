@@ -227,6 +227,8 @@ export class WxmpClient {
       error: task.error ?? null,
       fileName: task.result?.filename ?? null,
       resultAvailable: !!task.result,
+      bookmarkId: null,
+      traceId: null,
       createdAt: task.created_at ?? null,
       updatedAt: task.updated_at ?? null,
     }));

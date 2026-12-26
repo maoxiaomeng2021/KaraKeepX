@@ -683,6 +683,9 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
       processedAt: new Date().toISOString(),
       stage2: {
         provider: enrichment.provider,
+        bookmarkId,
+        wxmpTaskId: enrichment.wxmpTaskId ?? null,
+        traceId: prepared.traceId,
         bucket: enrichment.bucket,
         objectKey: enrichment.objectKey,
         fileName: enrichment.fileName ?? null,

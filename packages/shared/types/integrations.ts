@@ -158,6 +158,8 @@ export const zWxmpTaskSchema = z.object({
   error: z.string().nullable(),
   fileName: z.string().nullable(),
   resultAvailable: z.boolean(),
+  bookmarkId: z.string().nullable(),
+  traceId: z.string().nullable(),
   createdAt: z.number().nullable(),
   updatedAt: z.number().nullable(),
 });

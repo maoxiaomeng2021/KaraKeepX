@@ -31,6 +31,25 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function formatDuration(seconds: number): string {
+  const rounded = Math.max(0, Math.round(seconds));
+  const hours = Math.floor(rounded / 3600);
+  const minutes = Math.floor((rounded % 3600) / 60);
+  const secs = rounded % 60;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes}m ${secs}s`;
+  return `${secs}s`;
+}
+
+function taskDurationSeconds(task: WxmpTask): number | null {
+  if (!task.createdAt) return null;
+  const isActive = ["pending", "downloading", "paused"].includes(task.status);
+  const end = isActive
+    ? Math.floor(Date.now() / 1000)
+    : (task.updatedAt ?? task.createdAt);
+  return Math.max(0, end - task.createdAt);
+}
+
 function taskBadgeVariant(status: string): BadgeProps["variant"] {
   if (status === "failed" || status === "cancelled") {
     return "destructive";
@@ -49,17 +68,35 @@ function TaskRow({ task }: { task: WxmpTask }) {
   const updated = task.updatedAt
     ? new Date(task.updatedAt * 1000).toLocaleString()
     : null;
+  const duration = taskDurationSeconds(task);
 
   return (
     <div className="rounded-lg border bg-background/50 p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate font-medium">
+          <p
+            className="line-clamp-2 break-words font-medium"
+            title={task.title || task.fileName || task.id}
+          >
             {task.title || task.fileName || task.id}
           </p>
           <p className="mt-0.5 truncate text-xs text-muted-foreground">
-            {task.author || "—"} · {task.id}
+            {task.author || "—"} · wxmp ID: {task.id}
           </p>
+          {task.traceId || task.bookmarkId ? (
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+              {task.traceId ? (
+                <code className="max-w-full select-all truncate rounded bg-muted px-1.5 py-0.5 font-mono">
+                  {t("admin.wxmp_service.task_trace_id")}: {task.traceId}
+                </code>
+              ) : null}
+              {task.bookmarkId ? (
+                <code className="max-w-full select-all truncate rounded bg-muted px-1.5 py-0.5 font-mono">
+                  {t("admin.wxmp_service.task_bookmark_id")}: {task.bookmarkId}
+                </code>
+              ) : null}
+            </div>
+          ) : null}
         </div>
         <Badge variant={taskBadgeVariant(task.status)}>
           {t(`admin.wxmp_service.status_${task.status}`, task.status)}
@@ -81,6 +118,11 @@ function TaskRow({ task }: { task: WxmpTask }) {
           </span>
         ) : null}
         {task.speed ? <span>{task.speed}</span> : null}
+        {duration !== null ? (
+          <span>
+            {t("admin.wxmp_service.task_duration")}: {formatDuration(duration)}
+          </span>
+        ) : null}
         {task.error ? (
           <span className="text-destructive">{task.error}</span>
         ) : null}
