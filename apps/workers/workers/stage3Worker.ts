@@ -674,7 +674,7 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
       },
       contentEnrichment: {
         owner: "karakeep",
-        status: "pending",
+        mode: "video-enrich",
       },
       artifacts: persisted,
     };
