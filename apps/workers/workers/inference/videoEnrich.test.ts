@@ -13,6 +13,19 @@ describe("selectVideoEnrichSource", () => {
     expect(result).toEqual({ source: "asr", text: "ASR transcript" });
   });
 
+  it("ignores subtitle-credit-only ASR and falls back to RPC content", () => {
+    const result = selectVideoEnrichSource({
+      transcript: "字幕by索兰娅",
+      rpcSummary: "RPC summary",
+      rpcDescription: "RPC description",
+      linkDescription: "Link description",
+    });
+    expect(result).toEqual({
+      source: "rpc-summary",
+      text: "RPC summary\n\nRPC description",
+    });
+  });
+
   it("falls back to RPC summary and description when ASR is empty", () => {
     const result = selectVideoEnrichSource({
       transcript: "   ",

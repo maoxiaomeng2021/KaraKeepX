@@ -44,6 +44,20 @@ export interface VideoEnrichSourceSelection {
   text: string;
 }
 
+function meaningfulTranscript(raw: string | null | undefined): string {
+  return (raw ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(
+      (line) =>
+        line &&
+        !/^(?:字幕\s*(?:by|由|制作|翻译)|翻译\s*[:：]|校对\s*[:：]|时间轴\s*[:：]|subtitles?\s+by)/i.test(
+          line,
+        ),
+    )
+    .join("\n");
+}
+
 export function selectVideoEnrichSource(input: {
   transcript?: string | null;
   rpcSummary?: string | null;
@@ -52,7 +66,7 @@ export function selectVideoEnrichSource(input: {
   linkTitle?: string | null;
   linkDescription?: string | null;
 }): VideoEnrichSourceSelection {
-  const transcript = input.transcript?.trim() ?? "";
+  const transcript = meaningfulTranscript(input.transcript);
   if (transcript) {
     return { source: "asr", text: transcript };
   }
