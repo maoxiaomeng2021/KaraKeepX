@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { eq } from "drizzle-orm";
 
@@ -44,7 +45,10 @@ import {
   WECHAT_OFFICIAL_ACCOUNT_PROVIDER_ID,
   XIAOHONGSHU_PROVIDER_ID,
 } from "./crawler/parseProviders/constants";
-import { resolveBilibiliVideoUrl } from "./crawler/parseProviders/bilibili/url";
+import {
+  extractBilibiliPageNumber,
+  resolveBilibiliVideoUrl,
+} from "./crawler/parseProviders/bilibili/url";
 import { workerStatsCounter } from "../metrics";
 import {
   completePipelineStage,
@@ -384,16 +388,28 @@ async function persistFileAsset(input: {
   );
   const assetId = newAssetId();
   const sha256 = await sha256File(input.filePath);
-  await saveAssetFromFile({
-    userId: input.userId,
-    assetId,
-    assetPath: input.filePath,
-    metadata: {
-      contentType: input.contentType,
-      fileName: input.fileName,
-    },
-    quotaApproved,
-  });
+  // The asset store's saveAssetFromFile removes the source path after copying.
+  // wxmp result files live on a read-only mount, so stage a writable copy and
+  // let the asset store consume that instead of touching the source file.
+  const stagingDir = await fs.promises.mkdtemp(
+    path.join(os.tmpdir(), "karakeep-enrich-"),
+  );
+  const stagingPath = path.join(stagingDir, "asset.bin");
+  try {
+    await fs.promises.copyFile(input.filePath, stagingPath);
+    await saveAssetFromFile({
+      userId: input.userId,
+      assetId,
+      assetPath: stagingPath,
+      metadata: {
+        contentType: input.contentType,
+        fileName: input.fileName,
+      },
+      quotaApproved,
+    });
+  } finally {
+    await fs.promises.rm(stagingDir, { recursive: true, force: true });
+  }
   try {
     await db.insert(assets).values({
       id: assetId,
@@ -533,8 +549,9 @@ async function cleanupPreviousAssetFiles(input: {
     where: eq(assets.bookmarkId, input.bookmarkId),
     columns: { id: true, fileName: true },
   });
+  const normalizedPrefix = input.fileNamePrefix.replace(/-$/, "");
   for (const row of rows) {
-    if (row.fileName?.startsWith(input.fileNamePrefix)) {
+    if (row.fileName?.startsWith(normalizedPrefix)) {
       await db.delete(assets).where(eq(assets.id, row.id));
       await silentDeleteAsset(input.userId, row.id);
     }
@@ -603,7 +620,7 @@ async function persistSidecarFiles(input: {
       userId: input.ctx.userId,
       bookmarkId: input.ctx.bookmarkId,
       filePath,
-      fileName: `${input.fileNamePrefix.replace(/-$/, "")}-${ext.slice(1)}`,
+      fileName: `${input.fileNamePrefix.replace(/-$/, "")}${ext}`,
       contentType: contentTypeForPath(sidecar.name),
       assetType: AssetTypes.USER_UPLOADED,
     });
@@ -919,14 +936,23 @@ async function enrichBilibili(
   if (!bvid) {
     throw new Error("wxmp 没有识别出 Bilibili BV 号");
   }
-
-  await ctx.wxmp.startBilibiliDownload(resolvedUrl);
+  const page = extractBilibiliPageNumber(resolvedUrl) ?? 1;
+  if (detected.page_count && page > detected.page_count) {
+    throw new Error(
+      `Bilibili 分 P 超出范围: 请求 P${page}，视频共 ${detected.page_count} P`,
+    );
+  }
+  const isMultiPage = (detected.page_count ?? 1) > 1;
+  await ctx.wxmp.startBilibiliDownload(
+    resolvedUrl,
+    isMultiPage || page > 1 ? [page] : undefined,
+  );
   await reportStage2(ctx, {
     status: "downloading",
     progress: 10,
     stage: "bilibili_download",
     wxmpTaskId: bvid,
-    output: { bvid },
+    output: { bvid, page, pageCount: detected.page_count ?? null },
   });
 
   const deadline =
@@ -965,9 +991,16 @@ async function enrichBilibili(
   }
 
   const history = await ctx.wxmp.listBilibiliHistory();
-  const item = history.find(
-    (entry) => entry.bvid?.toLowerCase() === bvid.toLowerCase() && entry.path,
-  );
+  const pageTag = `_P${String(page).padStart(2, "0")}_`;
+  const item = history.find((entry) => {
+    if (entry.bvid?.toLowerCase() !== bvid.toLowerCase() || !entry.path) {
+      return false;
+    }
+    const title = entry.title ?? "";
+    return page > 1
+      ? title.includes(pageTag)
+      : title.includes("_P01_") || !/_P\d{2}_/.test(title);
+  });
   if (!item?.path) {
     throw new Error(`Bilibili 下载历史中没有找到视频 ${bvid}`);
   }
@@ -995,6 +1028,8 @@ async function enrichBilibili(
     stage2Output: {
       provider: ctx.provider,
       bvid,
+      page,
+      pageCount: detected.page_count ?? null,
       title: cleanText(detected.title),
       author: cleanText(detected.author),
       sourceVideo: path.basename(localVideoPath),

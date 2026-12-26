@@ -6,6 +6,7 @@ import { DEFAULT_PARSE_PROVIDER_RULES } from "./rules";
 import { bilibiliProvider } from "./bilibili";
 import {
   extractBilibiliBvid,
+  extractBilibiliPageNumber,
   isBilibiliVideoUrl,
   resolveBilibiliVideoUrl,
 } from "./bilibili/url";
@@ -138,6 +139,16 @@ describe("Bilibili provider", () => {
         ),
       ),
     ).toBe(true);
+    expect(
+      extractBilibiliPageNumber(
+        "https://www.bilibili.com/video/BV1vXStz5Ecg/?p=3&spm_id_from=333.1",
+      ),
+    ).toBe(3);
+    expect(
+      extractBilibiliPageNumber(
+        "https://www.bilibili.com/video/BV1vXStz5Ecg/?p=not-a-page",
+      ),
+    ).toBeNull();
     expect(isBilibiliVideoUrl(new URL("https://b23.tv/abc"))).toBe(true);
     expect(
       isBilibiliVideoUrl(new URL("https://www.bilibili.com/list/ml123")),

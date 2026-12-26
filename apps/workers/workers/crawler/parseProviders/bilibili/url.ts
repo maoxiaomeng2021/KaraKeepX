@@ -10,6 +10,17 @@ export function extractBilibiliBvid(url: string): string | null {
   return match ? match[0] : null;
 }
 
+export function extractBilibiliPageNumber(url: string): number | null {
+  try {
+    const raw = new URL(url).searchParams.get("p");
+    if (!raw) return null;
+    const page = Number.parseInt(raw, 10);
+    return Number.isInteger(page) && page > 0 ? page : null;
+  } catch {
+    return null;
+  }
+}
+
 export function isBilibiliVideoUrl(url: URL): boolean {
   const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
   if (hostname === "b23.tv" || hostname === "bili2233.cn") {

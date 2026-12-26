@@ -259,6 +259,43 @@ describe("WxmpClient", () => {
     ).toBe("wmp_session=session-token");
   });
 
+  it("passes the selected Bilibili page to the single-video download endpoint", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({ ok: true }, 200, {
+          "set-cookie": "wmp_session=session-token; Path=/",
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ message: "下载已启动", task_started: true }),
+      );
+
+    const client = new WxmpClient(
+      {
+        baseUrl: "http://wxmp.local:5200",
+        username: "admin",
+        password: "password",
+      },
+      fetchMock,
+    );
+
+    await client.startBilibiliDownload(
+      "https://www.bilibili.com/video/BV1vXStz5Ecg/?p=2",
+      [2],
+    );
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://wxmp.local:5200/api/bilibili/download-single",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toEqual({
+      url: "https://www.bilibili.com/video/BV1vXStz5Ecg/?p=2",
+      pages: [2],
+    });
+  });
+
   it("re-authenticates once after a 401", async () => {
     const fetchMock = vi
       .fn<typeof fetch>()

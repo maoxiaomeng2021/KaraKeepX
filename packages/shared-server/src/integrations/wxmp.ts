@@ -501,11 +501,15 @@ export class WxmpClient {
     return parsed;
   }
 
-  async startBilibiliDownload(url: string): Promise<void> {
+  async startBilibiliDownload(url: string, pages?: number[]): Promise<void> {
+    const payload = {
+      url,
+      ...(pages?.length ? { pages } : {}),
+    };
     const response = await this.request("/api/bilibili/download-single", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url }),
+      body: JSON.stringify(payload),
       signal: AbortSignal.timeout(PLATFORM_REQUEST_TIMEOUT_MS),
     });
     const parsed = zWxmpBilibiliStartSchema.parse(await response.json());
