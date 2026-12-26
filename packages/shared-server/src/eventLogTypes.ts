@@ -21,7 +21,7 @@ type EventLogInternal =
   | {
       ["event.name"]: "inferenceWorker.run";
       "bookmark.id": string;
-      "inference.type": "tag" | "summarize";
+      "inference.type": "tag" | "summarize" | "video-enrich";
       "inference.model"?: string;
       "inference.total_tokens"?: number;
       "bookmark.url"?: string;
@@ -75,6 +75,13 @@ type EventLogInternal =
       "enrichment.provider"?: string;
       "enrichment.status"?: string;
       "wxmp.task_id"?: string;
+    }
+  | {
+      ["event.name"]: "stage3Worker.run";
+      "bookmark.id"?: string;
+      "stage3.provider"?: string;
+      "stage3.status"?: string;
+      "stage3.rpc_task_id"?: string;
     }
   | {
       ["event.name"]: "webhookWorker.run";

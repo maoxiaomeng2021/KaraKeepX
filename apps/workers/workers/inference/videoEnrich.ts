@@ -1,0 +1,220 @@
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+
+import { db } from "@karakeep/db";
+import {
+  bookmarkLinks,
+  bookmarkStage3Jobs,
+  bookmarks,
+} from "@karakeep/db/schema";
+import { triggerSearchReindex, ZOpenAIRequest } from "@karakeep/shared-server";
+import { InferenceClient } from "@karakeep/shared/inference";
+import logger from "@karakeep/shared/logger";
+import { DequeuedJob } from "@karakeep/shared/queueing";
+
+const TRANSCRIPT_CHUNK_SIZE = 12_000;
+
+const zVideoEnrichmentResultSchema = z.object({
+  title: z.string().trim().min(1),
+  summary: z.string().trim().min(1),
+  description: z.string().trim().min(1),
+});
+
+export type VideoEnrichmentResult = z.infer<
+  typeof zVideoEnrichmentResultSchema
+>;
+
+function parseJsonResult(raw: string): VideoEnrichmentResult {
+  const cleaned = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch {
+    const first = cleaned.indexOf("{");
+    const last = cleaned.lastIndexOf("}");
+    if (first < 0 || last <= first) {
+      throw new Error(
+        `video-enrich 返回的不是合法 JSON: ${cleaned.slice(0, 300)}`,
+      );
+    }
+    parsed = JSON.parse(cleaned.slice(first, last + 1));
+  }
+  const result = zVideoEnrichmentResultSchema.parse(parsed);
+  return {
+    title: result.title.slice(0, 120),
+    summary: result.summary,
+    description: result.description,
+  };
+}
+
+function chunkTranscript(
+  transcript: string,
+  maxChars = TRANSCRIPT_CHUNK_SIZE,
+): string[] {
+  const chunks: string[] = [];
+  let current = "";
+  for (const paragraph of transcript.split(/\n+/)) {
+    const piece = paragraph.trim();
+    if (!piece) continue;
+    if ((current + "\n" + piece).length > maxChars && current) {
+      chunks.push(current);
+      current = piece;
+    } else {
+      current = current ? `${current}\n${piece}` : piece;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
+async function buildSourceText(
+  transcript: string,
+  inferenceClient: InferenceClient,
+  abortSignal: AbortSignal,
+): Promise<string> {
+  const chunks = chunkTranscript(transcript);
+  if (chunks.length <= 1) {
+    return transcript;
+  }
+
+  const summaries: string[] = [];
+  for (let index = 0; index < chunks.length; index += 1) {
+    logger.info(
+      `[video-enrich] Summarising transcript chunk ${index + 1}/${chunks.length}`,
+    );
+    const result = await inferenceClient.inferFromText(
+      `你是中文视频内容编辑。只根据下面这段口播稿，用中文客观概括事实、观点、案例和结论，保留专有名词，不要编造。只输出概括文本，250 字以内。\n\n${chunks[index]}`,
+      {
+        schema: null,
+        abortSignal,
+      },
+    );
+    if (!result.response.trim()) {
+      throw new Error("video-enrich 分段概括返回空内容");
+    }
+    summaries.push(result.response.trim());
+  }
+  return summaries
+    .map((summary, index) => `【片段 ${index + 1}】\n${summary}`)
+    .join("\n\n");
+}
+
+export async function runVideoEnrich(
+  bookmarkId: string,
+  job: DequeuedJob<ZOpenAIRequest>,
+  inferenceClient: InferenceClient,
+  stage3JobId?: string,
+): Promise<void> {
+  const bookmark = await db.query.bookmarks.findFirst({
+    where: eq(bookmarks.id, bookmarkId),
+    columns: { id: true, userId: true, title: true },
+    with: {
+      link: {
+        columns: {
+          url: true,
+          title: true,
+          description: true,
+          author: true,
+          publisher: true,
+        },
+      },
+    },
+  });
+  if (!bookmark) {
+    throw new Error(`video-enrich 书签不存在: ${bookmarkId}`);
+  }
+
+  const stage3Job = stage3JobId
+    ? await db.query.bookmarkStage3Jobs.findFirst({
+        where: eq(bookmarkStage3Jobs.id, stage3JobId),
+      })
+    : await db.query.bookmarkStage3Jobs.findFirst({
+        where: eq(bookmarkStage3Jobs.bookmarkId, bookmarkId),
+      });
+  if (!stage3Job) {
+    throw new Error(`video-enrich 未找到阶段三媒体任务: ${bookmarkId}`);
+  }
+  if (!stage3Job.transcript?.trim()) {
+    throw new Error(`video-enrich 阶段三任务缺少转写稿: ${stage3Job.id}`);
+  }
+
+  const sourceText = await buildSourceText(
+    stage3Job.transcript,
+    inferenceClient,
+    job.abortSignal,
+  );
+  const prompt = `你是中文视频内容编辑。请根据原始链接信息和 ASR 口播稿，输出一个严格 JSON 对象，且只包含以下三个字段：
+- title：不超过 30 个汉字的准确标题；如果 ASR 把专有名词识别错了，可结合原始标题/简介纠正，但不要编造。
+- summary：80～180 字的摘要，提炼核心观点、结论和适用场景。
+- description：200～500 字的视频内容介绍，说明主题、主要观点、案例/论据，以及适合谁看。
+
+不要输出 Markdown 代码块，不要添加 JSON 之外的解释。
+
+原始标题：${bookmark.title ?? bookmark.link?.title ?? "(无)"}
+原始简介：${bookmark.link?.description ?? "(无)"}
+作者：${bookmark.link?.author ?? "(未知)"}
+平台：${bookmark.link?.publisher ?? "(未知)"}
+URL：${bookmark.link?.url ?? "(未知)"}
+口播稿或分段概括：
+${sourceText}`;
+
+  const result = await inferenceClient.inferFromText(prompt, {
+    schema: zVideoEnrichmentResultSchema,
+    abortSignal: job.abortSignal,
+  });
+  const enrichment = parseJsonResult(result.response);
+
+  await db.transaction((tx) => {
+    tx.update(bookmarks)
+      .set({
+        title: enrichment.title,
+        summary: enrichment.summary,
+        summarizationStatus: "success",
+        modifiedAt: new Date(),
+      })
+      .where(eq(bookmarks.id, bookmarkId))
+      .run();
+    tx.update(bookmarkLinks)
+      .set({ description: enrichment.description })
+      .where(eq(bookmarkLinks.id, bookmarkId))
+      .run();
+    tx.update(bookmarkStage3Jobs)
+      .set({
+        status: "completed",
+        progress: 100,
+        stage: "done",
+        error: null,
+        modifiedAt: new Date(),
+      })
+      .where(eq(bookmarkStage3Jobs.id, stage3Job.id))
+      .run();
+  });
+
+  await triggerSearchReindex(bookmarkId, {
+    priority: job.priority,
+    groupId: bookmark.userId,
+  });
+
+  logger.info(
+    `[video-enrich] Updated bookmark ${bookmarkId}: title="${enrichment.title}", tokens=${result.totalTokens ?? "unknown"}`,
+  );
+}
+
+export async function markVideoEnrichmentFailed(
+  stage3JobId: string,
+  error: unknown,
+): Promise<void> {
+  const message = error instanceof Error ? error.message : String(error);
+  await db
+    .update(bookmarkStage3Jobs)
+    .set({
+      status: "failed",
+      stage: "llm_failed",
+      error: message,
+      modifiedAt: new Date(),
+    })
+    .where(eq(bookmarkStage3Jobs.id, stage3JobId));
+}

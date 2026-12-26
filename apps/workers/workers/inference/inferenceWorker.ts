@@ -17,6 +17,7 @@ import { workerStatsCounter } from "../../metrics";
 import { withWorkerEventLog, withWorkerTracing } from "../../workerTracing";
 import { runSummarization, SummarizationOutcome } from "./summarize";
 import { runTagging } from "./tagging";
+import { markVideoEnrichmentFailed, runVideoEnrich } from "./videoEnrich";
 
 async function attemptMarkStatus(
   jobData: object | undefined,
@@ -115,6 +116,17 @@ export class OpenAiWorker {
           if (job.numRetriesLeft == 0) {
             workerStatsCounter.labels("inference", "failed_permanent").inc();
             await attemptMarkStatus(job?.data, "failure");
+            const parsed = zOpenAIRequestSchema.safeParse(job?.data);
+            if (
+              parsed.success &&
+              parsed.data.type === "video-enrich" &&
+              parsed.data.stage3JobId
+            ) {
+              await markVideoEnrichmentFailed(
+                parsed.data.stage3JobId,
+                job.error,
+              ).catch(() => undefined);
+            }
           }
         },
       },
@@ -139,9 +151,12 @@ async function runOpenAI(
     logger.debug(
       `[inference][${jobId}] No inference client configured, nothing to do now`,
     );
+    const parsed = zOpenAIRequestSchema.safeParse(job.data);
+    if (parsed.success && parsed.data.type === "video-enrich") {
+      throw new Error("No inference client configured for video-enrich");
+    }
     // A summarize job that never reached a model produced no summary, so it
     // must not be recorded as one. Tagging is left as it was.
-    const parsed = zOpenAIRequestSchema.safeParse(job.data);
     return parsed.success && parsed.data.type === "summarize"
       ? "skipped"
       : undefined;
@@ -172,6 +187,14 @@ async function runOpenAI(
       return await runSummarization(bookmarkId, job, inferenceClient);
     case "tag":
       await runTagging(bookmarkId, job, inferenceClient);
+      return undefined;
+    case "video-enrich":
+      await runVideoEnrich(
+        bookmarkId,
+        job,
+        inferenceClient,
+        request.data.stage3JobId,
+      );
       return undefined;
     default:
       throw new Error(`Unknown inference type: ${request.data.type}`);

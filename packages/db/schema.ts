@@ -457,6 +457,45 @@ export const bookmarkEnrichments = sqliteTable(
   ],
 );
 
+export const bookmarkStage3Jobs = sqliteTable(
+  "bookmarkStage3Jobs",
+  {
+    id: text("id").notNull().primaryKey(),
+    bookmarkId: text("bookmarkId")
+      .notNull()
+      .unique()
+      .references(() => bookmarks.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    status: text("status", {
+      enum: [
+        "queued",
+        "submitting",
+        "processing",
+        "downloading",
+        "enriching",
+        "completed",
+        "failed",
+      ],
+    })
+      .notNull()
+      .default("queued"),
+    progress: integer("progress").notNull().default(0),
+    stage: text("stage"),
+    traceId: text("traceId"),
+    rpcTaskId: text("rpcTaskId"),
+    sourceBucket: text("sourceBucket"),
+    sourceObjectKey: text("sourceObjectKey"),
+    transcript: text("transcript"),
+    error: text("error"),
+    createdAt: createdAtField(),
+    modifiedAt: modifiedAtField(),
+  },
+  (tb) => [
+    index("bookmarkStage3Jobs_status_idx").on(tb.status),
+    index("bookmarkStage3Jobs_updatedAt_idx").on(tb.modifiedAt),
+  ],
+);
+
 export const highlights = sqliteTable(
   "highlights",
   {

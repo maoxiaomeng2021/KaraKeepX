@@ -126,11 +126,13 @@ export function buildCrawlIdempotencyKey(payload: ZCrawlLinkRequest): string {
 // Inference Worker
 export const zOpenAIRequestSchema = z.object({
   bookmarkId: z.string(),
-  type: z.enum(["summarize", "tag"]).default("tag"),
+  type: z.enum(["summarize", "tag", "video-enrich"]).default("tag"),
   // Precomputed embedding so tagging can find similar bookmarks via
   // search({vector}) without waiting for the vector to be indexed. Only set on
   // the embed -> tag path.
   embedding: z.array(z.number()).optional(),
+  // Links a video-enrich inference job back to its Stage 3 media job.
+  stage3JobId: z.string().optional(),
 });
 export type ZOpenAIRequest = z.infer<typeof zOpenAIRequestSchema>;
 
@@ -330,6 +332,19 @@ export const EnrichmentQueue = createDeferredQueue<ZEnrichmentRequest>(
     keepFailedJobs: false,
   },
 );
+
+export const zStage3RequestSchema = z.object({
+  bookmarkId: z.string(),
+  provider: z.string().default("videocaptioner-rpc"),
+});
+export type ZStage3Request = z.infer<typeof zStage3RequestSchema>;
+
+export const Stage3Queue = createDeferredQueue<ZStage3Request>("stage3_queue", {
+  defaultJobArgs: {
+    numRetries: 2,
+  },
+  keepFailedJobs: false,
+});
 
 // Feed Worker
 export const zFeedRequestSchema = z.object({

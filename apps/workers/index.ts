@@ -17,6 +17,7 @@ import {
   RuleEngineQueue,
   SearchIndexingQueue,
   shutdownEventLogger,
+  Stage3Queue,
   shutdownTracing,
   startQueue,
   VideoWorkerQueue,
@@ -77,6 +78,11 @@ const workerBuilders = {
     const { EnrichmentWorker } = await import("./workers/enrichmentWorker");
     await EnrichmentQueue.ensureInit();
     return EnrichmentWorker.build();
+  },
+  stage3: async () => {
+    const { Stage3Worker } = await import("./workers/stage3Worker");
+    await Stage3Queue.ensureInit();
+    return Stage3Worker.build();
   },
   feed: async () => {
     const { FeedRefreshingWorker, FeedWorker } =

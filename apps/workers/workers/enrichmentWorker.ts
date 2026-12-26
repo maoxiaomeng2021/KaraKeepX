@@ -10,6 +10,7 @@ import {
   createWxmpClient,
   EnrichmentQueue,
   getStoredIntegrationsConfig,
+  Stage3Queue,
   uploadFileToMinio,
   wxmpQueueItemFromProfile,
   zEnrichmentRequestSchema,
@@ -192,7 +193,7 @@ async function runEnrichment(job: DequeuedJob<ZEnrichmentRequest>) {
       throw new Error(`不支持的 enrichment provider: ${provider}`);
     }
 
-    const { url } = await getBookmarkDetails(bookmarkId);
+    const { url, userId } = await getBookmarkDetails(bookmarkId);
     const integrations = await getStoredIntegrationsConfig(db);
     if (!integrations.wxmp) {
       throw new Error("wxmp 尚未在管理员页面配置");
@@ -321,6 +322,34 @@ async function runEnrichment(job: DequeuedJob<ZEnrichmentRequest>) {
     logger.info(
       `[Enrichment][${job.id}] Uploaded ${fileName} to ${integrations.minio.bucket}/${objectKey} (${stats.size} bytes)`,
     );
+
+    if (integrations.videocaptioner) {
+      try {
+        await Stage3Queue.enqueue(
+          {
+            bookmarkId,
+            provider: "videocaptioner-rpc",
+          },
+          {
+            priority: job.priority,
+            groupId: userId,
+            idempotencyKey: `stage3:${bookmarkId}:${job.id}`,
+          },
+        );
+        logger.info(
+          `[Enrichment][${job.id}] Enqueued Stage 3 VideoCaptioner RPC job for bookmark ${bookmarkId}`,
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        logger.error(
+          `[Enrichment][${job.id}] Failed to enqueue Stage 3 job for bookmark ${bookmarkId}: ${message}`,
+        );
+        await updateJob(jobRowId, {
+          stage: "stage3_enqueue_failed",
+          error: `阶段三入队失败: ${message}`,
+        });
+      }
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     await updateJob(jobRowId, {

@@ -1,3 +1,4 @@
+import { createHash, createHmac } from "node:crypto";
 import { createReadStream, promises as fs } from "node:fs";
 
 import {
@@ -87,6 +88,64 @@ export async function ensureMinioBucket(
   } finally {
     client.destroy();
   }
+}
+
+function awsEncode(value: string): string {
+  return encodeURIComponent(value).replace(
+    /[!'()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+function hmacSha256(key: string | Buffer, value: string): Buffer {
+  return createHmac("sha256", key).update(value).digest();
+}
+
+export async function createPresignedMinioGetUrl(
+  config: MinioConnectionConfig,
+  objectKey: string,
+  expiresInSeconds = 3600,
+): Promise<string> {
+  const endpoint = new URL(config.endpoint);
+  const host = endpoint.host;
+  const region = "us-east-1";
+  const service = "s3";
+  const now = new Date();
+  const amzDate = now
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}Z$/, "Z");
+  const date = amzDate.slice(0, 8);
+  const scope = `${date}/${region}/${service}/aws4_request`;
+  const canonicalUri = `/${awsEncode(config.bucket)}/${objectKey
+    .split("/")
+    .map(awsEncode)
+    .join("/")}`;
+  const query = {
+    "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
+    "X-Amz-Credential": `${config.accessKey}/${scope}`,
+    "X-Amz-Date": amzDate,
+    "X-Amz-Expires": String(expiresInSeconds),
+    "X-Amz-SignedHeaders": "host",
+  };
+  const canonicalQuery = Object.entries(query)
+    .map(([key, value]) => [awsEncode(key), awsEncode(value)] as const)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => `${key}=${value}`)
+    .join("&");
+  const canonicalRequest = `GET\n${canonicalUri}\n${canonicalQuery}\nhost:${host}\n\nhost\nUNSIGNED-PAYLOAD`;
+  const stringToSign = `AWS4-HMAC-SHA256\n${amzDate}\n${scope}\n${createHash("sha256").update(canonicalRequest).digest("hex")}`;
+  const signingKey = hmacSha256(
+    hmacSha256(
+      hmacSha256(hmacSha256(`AWS4${config.secretKey}`, date), region),
+      service,
+    ),
+    "aws4_request",
+  );
+  const signature = createHmac("sha256", signingKey)
+    .update(stringToSign)
+    .digest("hex");
+  return `${endpoint.origin}${canonicalUri}?${canonicalQuery}&X-Amz-Signature=${signature}`;
 }
 
 export async function uploadFileToMinio(input: {
