@@ -350,6 +350,8 @@ interface RpcTaskRecord {
   summary?: string | null;
   description?: string | null;
   summary_path?: string | null;
+  audio_path?: string | null;
+  trace_id?: string | null;
   pipeline?: {
     transcribe_model?: string;
   } | null;
@@ -357,7 +359,9 @@ interface RpcTaskRecord {
 
 interface RpcTranscriptionResult {
   taskId: number;
+  traceId: string;
   asrEngine: string;
+  rpcAudioPath: string | null;
   rpcSummary: string | null;
   rpcDescription: string | null;
   rpcSummaryPath: string | null;
@@ -369,6 +373,7 @@ async function transcribeWithRpc(
   sourcePath: string,
   rawSrtPath: string,
   language: string,
+  traceId: string,
 ): Promise<RpcTranscriptionResult> {
   const baseUrl = normalizeBaseUrl(rpcUrl);
   const sourceBytes = await fs.promises.readFile(sourcePath);
@@ -379,6 +384,7 @@ async function transcribeWithRpc(
     path.basename(sourcePath),
   );
   form.append("language", language);
+  form.append("traceId", traceId);
 
   const uploadResponse = await fetch(`${baseUrl}/api/tasks/upload`, {
     method: "POST",
@@ -434,6 +440,55 @@ async function transcribeWithRpc(
     );
   }
 
+  let rpcAudioPath: string | null = null;
+  if (task.audio_path) {
+    const audioExt = path.extname(task.audio_path).toLowerCase();
+    const safeAudioExt = [".wav", ".mp3", ".m4a", ".aac", ".flac"].includes(
+      audioExt,
+    )
+      ? audioExt
+      : ".wav";
+    const localAudioPath = path.join(
+      path.dirname(rawSrtPath),
+      `audio${safeAudioExt}`,
+    );
+    try {
+      const audioResponse = await fetch(
+        `${baseUrl}/api/tasks/${taskId}/file/audio_path`,
+        {
+          method: "GET",
+          signal: AbortSignal.timeout(120_000),
+        },
+      );
+      if (!audioResponse.ok) {
+        console.error(
+          `[stage3] RPC audio download failed (${audioResponse.status}); falling back to ffmpeg`,
+        );
+      } else {
+        const audioBytes = Buffer.from(await audioResponse.arrayBuffer());
+        if (audioBytes.byteLength === 0) {
+          console.error(
+            "[stage3] RPC returned empty audio; falling back to ffmpeg",
+          );
+        } else {
+          await fs.promises.writeFile(localAudioPath, audioBytes);
+          rpcAudioPath = localAudioPath;
+          console.error(
+            `[stage3] downloaded RPC audio (${audioBytes.byteLength} bytes)`,
+          );
+        }
+      }
+    } catch (error) {
+      console.error(
+        `[stage3] RPC audio download failed; falling back to ffmpeg: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  } else {
+    console.error(
+      "[stage3] RPC task did not expose audio_path; falling back to local ffmpeg",
+    );
+  }
+
   const subtitleResponse = await fetch(
     `${baseUrl}/api/tasks/${taskId}/file/raw_subtitle_path`,
     {
@@ -454,7 +509,9 @@ async function transcribeWithRpc(
 
   return {
     taskId,
+    traceId: task.trace_id ?? traceId,
     asrEngine: task.pipeline?.transcribe_model ?? "B 接口",
+    rpcAudioPath,
     rpcSummary: task.summary ?? null,
     rpcDescription: task.description ?? null,
     rpcSummaryPath: task.summary_path ?? null,
@@ -651,6 +708,60 @@ ${sourceText}`;
   return parseJsonSummary(raw);
 }
 
+function parseJsonTitle(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch {
+    const first = cleaned.indexOf("{");
+    const last = cleaned.lastIndexOf("}");
+    if (first < 0 || last <= first) {
+      throw new Error(`LLM title is not valid JSON: ${cleaned.slice(0, 300)}`);
+    }
+    parsed = JSON.parse(cleaned.slice(first, last + 1));
+  }
+  const value = parsed as { title?: unknown };
+  if (typeof value.title !== "string" || !value.title.trim()) {
+    throw new Error("LLM title is empty");
+  }
+  return value.title.trim().slice(0, 120);
+}
+
+async function generateTitleWithRpcSummary(
+  config: Stage3Config,
+  bookmark: KarakeepBookmark,
+  rpcSummary: string,
+  rpcDescription: string,
+): Promise<string> {
+  const prompt = `你是中文视频内容编辑。请根据原始链接信息和已经生成的视频摘要，给出一个准确、不过度夸张的中文标题。只输出严格 JSON 对象，且仅包含 title 字段。
+- title：不超过 30 个汉字；如果 ASR 把专有名词识别错了，可结合原始标题/简介纠正，但不要编造。
+
+不要输出 Markdown 代码块，不要添加 JSON 之外的解释。
+
+原始标题：${bookmark.title ?? bookmark.content.title ?? "(无)"}
+原始简介：${bookmark.content.description ?? "(无)"}
+作者：${bookmark.content.author ?? "(未知)"}
+平台：${bookmark.content.publisher ?? "(未知)"}
+RPC 摘要：${rpcSummary}
+RPC 内容介绍：${rpcDescription}`;
+  const raw = await chatCompletion(
+    config,
+    [
+      {
+        role: "system",
+        content: "你输出严格 JSON，标题准确、克制、信息密度高。",
+      },
+      { role: "user", content: prompt },
+    ],
+    { jsonMode: true, maxTokens: 300 },
+  );
+  return parseJsonTitle(raw);
+}
+
 function contentTypeForExtension(fileName: string, fallback: string): string {
   switch (path.extname(fileName).toLowerCase()) {
     case ".mp4":
@@ -769,35 +880,25 @@ async function main() {
     const sourceInfo = await fileInfo(sourcePath);
     console.error(`[stage3] source ready (${sourceInfo.sizeBytes} bytes)`);
 
-    const audioPath = path.join(workDir, "audio.mp3");
-    console.error("[stage3] extracting audio with ffmpeg");
-    await runCommand(config.ffmpegPath ?? "ffmpeg", [
-      "-y",
-      "-i",
-      sourcePath,
-      "-vn",
-      "-c:a",
-      "libmp3lame",
-      "-b:a",
-      "128k",
-      audioPath,
-    ]);
-
     const rawSrtPath = path.join(workDir, "subtitles.raw.srt");
     const subtitlesPath = path.join(workDir, "subtitles.srt");
     const videocaptioner = config.videocaptionerPath ?? "videocaptioner";
     const language = config.language ?? "zh";
     const rpcUrl =
       values["videocaptioner-rpc-url"] ?? config.videocaptionerRpcUrl;
+    const rpcTraceId = `karakeep:stage3:${bookmarkId}`;
     let rpcResult: RpcTranscriptionResult | null = null;
     if (rpcUrl) {
-      console.error(`[stage3] transcribing via VideoCaptioner RPC (${rpcUrl})`);
+      console.error(
+        `[stage3] transcribing via VideoCaptioner RPC (${rpcUrl}), traceId=${rpcTraceId}`,
+      );
       rpcResult = await transcribeWithRpc(
         config,
         rpcUrl,
         sourcePath,
         rawSrtPath,
         language,
+        rpcTraceId,
       );
     } else {
       const cliAsrEngine = config.asrEngine ?? "bijian";
@@ -821,6 +922,25 @@ async function main() {
         ],
         { timeoutMs: (config.timeoutSec ?? 1800) * 1000 },
       );
+    }
+
+    let audioPath = path.join(workDir, "audio.mp3");
+    if (rpcResult?.rpcAudioPath) {
+      audioPath = rpcResult.rpcAudioPath;
+      console.error(`[stage3] reusing RPC audio (${path.basename(audioPath)})`);
+    } else {
+      console.error("[stage3] extracting audio with ffmpeg");
+      await runCommand(config.ffmpegPath ?? "ffmpeg", [
+        "-y",
+        "-i",
+        sourcePath,
+        "-vn",
+        "-c:a",
+        "libmp3lame",
+        "-b:a",
+        "128k",
+        audioPath,
+      ]);
     }
 
     if (flags.has("polish-subtitles")) {
@@ -866,35 +986,75 @@ async function main() {
     const transcriptPath = path.join(workDir, "transcript.txt");
     await fs.promises.writeFile(transcriptPath, transcript + "\n", "utf8");
 
-    console.error(
-      `[stage3] generating title/summary/description with LLM (${config.llm.model})`,
-    );
     let metadata: Stage3Summary;
     let llmError: string | null = null;
-    try {
-      metadata = await summarizeTranscript(config, bookmark, transcript);
-    } catch (error) {
-      llmError = error instanceof Error ? error.message : String(error);
-      console.error(`[stage3] LLM summary failed: ${llmError}`);
-      const fallbackTitle =
-        bookmark.title ??
-        bookmark.content.title ??
-        bookmark.content.author ??
-        "视频内容";
-      metadata = {
-        title: fallbackTitle.slice(0, 120),
-        summary:
-          rpcResult?.rpcSummary ??
-          transcript.replace(/\s+/g, " ").slice(0, 180),
-        description:
-          rpcResult?.rpcDescription ??
-          (bookmark.content.description ?? transcript)
-            .replace(/\s+/g, " ")
-            .slice(0, 500),
-      };
+    let rpcSummaryReused = false;
+    const fallbackTitle =
+      bookmark.title ??
+      bookmark.content.title ??
+      bookmark.content.author ??
+      "视频内容";
+    const rpcSummary = rpcResult?.rpcSummary?.trim() || null;
+    const rpcDescription = rpcResult?.rpcDescription?.trim() || null;
+
+    if (rpcSummary && rpcDescription) {
+      rpcSummaryReused = true;
+      console.error(
+        "[stage3] reusing RPC summary/description; generating title only with LLM",
+      );
+      try {
+        const title = await generateTitleWithRpcSummary(
+          config,
+          bookmark,
+          rpcSummary,
+          rpcDescription,
+        );
+        metadata = {
+          title,
+          summary: rpcSummary,
+          description: rpcDescription,
+        };
+      } catch (error) {
+        llmError = error instanceof Error ? error.message : String(error);
+        console.error(`[stage3] LLM title generation failed: ${llmError}`);
+        metadata = {
+          title: fallbackTitle.slice(0, 120),
+          summary: rpcSummary,
+          description: rpcDescription,
+        };
+      }
+    } else {
+      console.error(
+        `[stage3] generating title/summary/description with LLM (${config.llm.model})`,
+      );
+      try {
+        metadata = await summarizeTranscript(config, bookmark, transcript);
+        if (rpcSummary) {
+          metadata.summary = rpcSummary;
+          rpcSummaryReused = true;
+        }
+        if (rpcDescription) {
+          metadata.description = rpcDescription;
+          rpcSummaryReused = true;
+        }
+      } catch (error) {
+        llmError = error instanceof Error ? error.message : String(error);
+        console.error(`[stage3] LLM summary failed: ${llmError}`);
+        metadata = {
+          title: fallbackTitle.slice(0, 120),
+          summary: rpcSummary ?? transcript.replace(/\s+/g, " ").slice(0, 180),
+          description:
+            rpcDescription ??
+            (bookmark.content.description ?? transcript)
+              .replace(/\s+/g, " ")
+              .slice(0, 500),
+        };
+      }
     }
 
     const stage3KeyPrefix = `stage3/${bookmarkId}`;
+    const audioFileName = `stage3-audio${path.extname(audioPath).toLowerCase() || ".mp3"}`;
+    const audioContentType = contentTypeForExtension(audioPath, "audio/mpeg");
     const artifacts: ArtifactRecord[] = [];
 
     if (hasMinio) {
@@ -926,7 +1086,7 @@ async function main() {
     }
 
     for (const [kind, fileName, filePath, contentType] of [
-      ["audio", "stage3-audio.mp3", audioPath, "audio/mpeg"],
+      ["audio", audioFileName, audioPath, audioContentType],
       [
         "subtitles",
         "stage3-subtitles.srt",
@@ -965,11 +1125,21 @@ async function main() {
         language,
         subtitleCount: segments.length,
         polished: flags.has("polish-subtitles"),
-        ...(rpcResult ? { rpcTaskId: rpcResult.taskId } : {}),
+        ...(rpcResult
+          ? {
+              rpcTaskId: rpcResult.taskId,
+              rpcTraceId: rpcResult.traceId,
+              rpcAudioReused: Boolean(rpcResult.rpcAudioPath),
+              ...(rpcResult.rpcSummaryPath
+                ? { rpcSummaryPath: rpcResult.rpcSummaryPath }
+                : {}),
+            }
+          : {}),
       },
       llm: {
         model: config.llm.model,
         status: llmError ? "fallback" : "success",
+        rpcSummaryReused,
         error: llmError,
       },
       metadata,
@@ -1019,9 +1189,9 @@ async function main() {
         assetType: "video",
       },
       {
-        fileName: "stage3-audio.mp3",
+        fileName: audioFileName,
         filePath: audioPath,
-        contentType: "audio/mpeg",
+        contentType: audioContentType,
         assetType: "userUploaded",
       },
       {
@@ -1059,9 +1229,8 @@ async function main() {
       });
     }
 
-    const stage3FileNames = new Set(assetPlan.map((asset) => asset.fileName));
     const oldStage3Assets = (bookmark.assets ?? []).filter((asset) =>
-      stage3FileNames.has(asset.fileName ?? ""),
+      asset.fileName?.startsWith("stage3-"),
     );
     for (const oldAsset of oldStage3Assets) {
       await detachKarakeepAsset(config, bookmarkId, oldAsset.id);
@@ -1088,6 +1257,9 @@ async function main() {
       subtitleSegments: segments.length,
       transcriptCharacters: transcript.length,
       llmError,
+      rpcTraceId: rpcResult?.traceId ?? null,
+      rpcAudioReused: Boolean(rpcResult?.rpcAudioPath),
+      rpcSummaryReused,
       minio: {
         bucket: config.minio.bucket,
         prefix: stage3KeyPrefix,

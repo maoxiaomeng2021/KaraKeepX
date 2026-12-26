@@ -31,14 +31,22 @@ The processor produces and uploads these artifacts to MinIO under `stage3/<bookm
 | Kind | Karakeep attachment | MIME |
 | --- | --- | --- |
 | `sourceVideo` | `video` (or existing Stage 2 MinIO reference) | `video/mp4`, `video/webm`, `video/x-matroska` |
-| `audio` | `userUploaded` | `audio/mpeg` |
+| `audio` | `userUploaded` | `audio/wav`（RPC 复用）或 `audio/mpeg`（CLI/回退） |
 | `subtitles` | `userUploaded` | `application/x-subrip` |
 | `transcript` | `userUploaded` | `text/plain` |
 | `metadata` | `userUploaded` | `application/json` |
 
 When `videocaptionerRpcUrl` (or `--videocaptioner-rpc-url`) is configured, the script uploads the source to
-`POST /api/tasks/upload`, polls `GET /api/tasks/:taskId`, and downloads the raw SRT through
-`GET /api/tasks/:taskId/file/raw_subtitle_path`. The local VideoCaptioner CLI remains the default when no RPC URL is configured.
+`POST /api/tasks/upload` with deterministic `traceId = karakeep:stage3:<bookmarkId>`, polls
+`GET /api/tasks/:taskId`, downloads the raw SRT through
+`GET /api/tasks/:taskId/file/raw_subtitle_path`, and downloads the RPC-produced audio through
+`GET /api/tasks/:taskId/file/audio_path`. Re-runs for the same bookmark can be queried with
+`GET /api/tasks?traceId=karakeep:stage3:<bookmarkId>`.
+
+The script reuses the RPC task's `summary` and `description` fields and only asks the LLM for the final
+title. If the RPC task does not provide audio or summary fields, it falls back to local ffmpeg audio
+extraction and a full transcript-based LLM summary. The local VideoCaptioner CLI remains the default when no
+RPC URL is configured.
 
 It also updates the bookmark through Karakeep's existing API:
 
@@ -57,14 +65,20 @@ The JSON manifest written to `metadata` has this contract:
   "sourceUrl": "https://weixin.qq.com/sph/...",
   "processedAt": "2026-12-26T00:00:00.000Z",
   "videocaptioner": {
-    "asrEngine": "bijian",
+    "mode": "rpc",
+    "asrEngine": "B 接口",
     "language": "zh",
     "subtitleCount": 243,
-    "polished": false
+    "polished": false,
+    "rpcTaskId": 5,
+    "rpcTraceId": "karakeep:stage3:<bookmarkId>",
+    "rpcAudioReused": true,
+    "rpcSummaryPath": "/app/AppData/uploads/.../video.summary.md"
   },
   "llm": {
     "model": "ollama:deepseek-v4.1-flash",
     "status": "success",
+    "rpcSummaryReused": true,
     "error": null
   },
   "metadata": {
@@ -76,10 +90,10 @@ The JSON manifest written to `metadata` has this contract:
   "artifacts": [
     {
       "kind": "audio",
-      "fileName": "stage3-audio.mp3",
+      "fileName": "stage3-audio.wav",
       "bucket": "karakeep-staging",
-      "objectKey": "stage3/<bookmarkId>/audio.mp3",
-      "contentType": "audio/mpeg",
+      "objectKey": "stage3/<bookmarkId>/audio.wav",
+      "contentType": "audio/wav",
       "sizeBytes": 12345,
       "sha256": "..."
     }
