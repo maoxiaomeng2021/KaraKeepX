@@ -157,6 +157,9 @@ async function updateStage3Job(
     sourceBucket?: string | null;
     sourceObjectKey?: string | null;
     transcript?: string | null;
+    rpcSummary?: string | null;
+    rpcDescription?: string | null;
+    contentInputSource?: "asr" | "rpc-summary" | "link-metadata" | null;
     error?: string | null;
   },
 ) {
@@ -494,6 +497,8 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
       status: "downloading",
       progress: 75,
       stage: "download_artifacts",
+      rpcSummary: task.summary?.trim() || null,
+      rpcDescription: task.description?.trim() || null,
     });
 
     tempDir = await fs.promises.mkdtemp(
@@ -698,6 +703,8 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
         asrEmpty,
         asrError,
         audioAvailable: Boolean(audioPath),
+        rpcSummaryAvailable: Boolean(task.summary?.trim()),
+        rpcDescriptionAvailable: Boolean(task.description?.trim()),
       },
       contentEnrichment: {
         owner: "karakeep",

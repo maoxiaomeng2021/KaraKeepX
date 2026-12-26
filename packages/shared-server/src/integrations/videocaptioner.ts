@@ -131,6 +131,8 @@ const zVideoCaptionerTaskSchema = z.looseObject({
   translated_subtitle_path: z.string().nullable().optional(),
   ass_subtitle_path: z.string().nullable().optional(),
   output_video_path: z.string().nullable().optional(),
+  summary: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
   summary_path: z.string().nullable().optional(),
   summary_error: z.string().nullable().optional(),
   pipeline: z.record(z.string(), z.unknown()).nullable().optional(),

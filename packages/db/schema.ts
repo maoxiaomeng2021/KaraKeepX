@@ -486,6 +486,11 @@ export const bookmarkStage3Jobs = sqliteTable(
     sourceBucket: text("sourceBucket"),
     sourceObjectKey: text("sourceObjectKey"),
     transcript: text("transcript"),
+    rpcSummary: text("rpcSummary"),
+    rpcDescription: text("rpcDescription"),
+    contentInputSource: text("contentInputSource", {
+      enum: ["asr", "rpc-summary", "link-metadata"],
+    }),
     error: text("error"),
     createdAt: createdAtField(),
     modifiedAt: modifiedAtField(),

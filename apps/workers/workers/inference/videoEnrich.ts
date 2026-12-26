@@ -24,6 +24,45 @@ export type VideoEnrichmentResult = z.infer<
   typeof zVideoEnrichmentResultSchema
 >;
 
+export type VideoEnrichInputSource = "asr" | "rpc-summary" | "link-metadata";
+
+export interface VideoEnrichSourceSelection {
+  source: VideoEnrichInputSource;
+  text: string;
+}
+
+export function selectVideoEnrichSource(input: {
+  transcript?: string | null;
+  rpcSummary?: string | null;
+  rpcDescription?: string | null;
+  bookmarkTitle?: string | null;
+  linkTitle?: string | null;
+  linkDescription?: string | null;
+}): VideoEnrichSourceSelection {
+  const transcript = input.transcript?.trim() ?? "";
+  if (transcript) {
+    return { source: "asr", text: transcript };
+  }
+
+  const rpcFallback = [input.rpcSummary, input.rpcDescription]
+    .map((value) => value?.trim() ?? "")
+    .filter(Boolean)
+    .join("\n\n");
+  if (rpcFallback) {
+    return { source: "rpc-summary", text: rpcFallback };
+  }
+
+  const metadataFallback = [
+    input.bookmarkTitle,
+    input.linkTitle,
+    input.linkDescription,
+  ]
+    .map((value) => value?.trim() ?? "")
+    .filter(Boolean)
+    .join("\n\n");
+  return { source: "link-metadata", text: metadataFallback };
+}
+
 function parseJsonResult(raw: string): VideoEnrichmentResult {
   const cleaned = raw
     .trim()
@@ -137,24 +176,29 @@ export async function runVideoEnrich(
   if (!stage3Job) {
     throw new Error(`video-enrich 未找到阶段三媒体任务: ${bookmarkId}`);
   }
-  const transcript = stage3Job.transcript?.trim() ?? "";
-  const fallbackText = [
-    bookmark.title,
-    bookmark.link?.title,
-    bookmark.link?.description,
-  ]
-    .filter((value): value is string => Boolean(value?.trim()))
-    .join("\n\n");
-  if (!transcript && !fallbackText) {
-    throw new Error(
-      `video-enrich 阶段三任务缺少转写稿和原始简介: ${stage3Job.id}`,
-    );
+  const selection = selectVideoEnrichSource({
+    transcript: stage3Job.transcript,
+    rpcSummary: stage3Job.rpcSummary,
+    rpcDescription: stage3Job.rpcDescription,
+    bookmarkTitle: bookmark.title,
+    linkTitle: bookmark.link?.title,
+    linkDescription: bookmark.link?.description,
+  });
+  if (!selection.text) {
+    throw new Error(`video-enrich 阶段三任务缺少可用内容来源: ${stage3Job.id}`);
   }
 
-  const sourceText = transcript
-    ? await buildSourceText(transcript, inferenceClient, job.abortSignal)
-    : "";
-  const prompt = `你是中文视频内容编辑。请根据原始链接信息和 ASR 口播稿，输出一个严格 JSON 对象，且只包含以下三个字段：
+  const sourceText =
+    selection.source === "asr"
+      ? await buildSourceText(selection.text, inferenceClient, job.abortSignal)
+      : selection.text;
+  const sourceLabel =
+    selection.source === "asr"
+      ? "ASR 口播稿或分段概括"
+      : selection.source === "rpc-summary"
+        ? "阶段三 RPC 摘要/内容介绍（ASR 为空时的兜底）"
+        : "原始链接标题/简介（ASR 与 RPC 摘要均为空时的最终兜底）";
+  const prompt = `你是中文视频内容编辑。请根据原始链接信息和可用内容来源，输出一个严格 JSON 对象，且只包含以下三个字段：
 - title：不超过 30 个汉字的准确标题；如果 ASR 把专有名词识别错了，可结合原始标题/简介纠正，但不要编造。
 - summary：80～180 字的摘要，提炼核心观点、结论和适用场景。
 - description：200～500 字的视频内容介绍，说明主题、主要观点、案例/论据，以及适合谁看。
@@ -166,13 +210,8 @@ export async function runVideoEnrich(
 作者：${bookmark.link?.author ?? "(未知)"}
 平台：${bookmark.link?.publisher ?? "(未知)"}
 URL：${bookmark.link?.url ?? "(未知)"}
-${
-  sourceText
-    ? `口播稿或分段概括：
-${sourceText}`
-    : "ASR 口播稿为空，请仅根据原始标题和简介概括，不要编造未提供的信息。"
-}`;
-
+${sourceLabel}：
+${sourceText}`;
   const result = await inferenceClient.inferFromText(prompt, {
     schema: zVideoEnrichmentResultSchema,
     abortSignal: job.abortSignal,
@@ -198,6 +237,7 @@ ${sourceText}`
         status: "completed",
         progress: 100,
         stage: "done",
+        contentInputSource: selection.source,
         error: null,
         modifiedAt: new Date(),
       })
@@ -211,7 +251,7 @@ ${sourceText}`
   });
 
   logger.info(
-    `[video-enrich] Updated bookmark ${bookmarkId}: title="${enrichment.title}", tokens=${result.totalTokens ?? "unknown"}`,
+    `[video-enrich] Updated bookmark ${bookmarkId}: source=${selection.source}, title="${enrichment.title}", tokens=${result.totalTokens ?? "unknown"}`,
   );
 }
 
