@@ -3,6 +3,7 @@ import { createReadStream, promises as fs } from "node:fs";
 
 import {
   CreateBucketCommand,
+  DeleteObjectCommand,
   HeadBucketCommand,
   PutObjectCommand,
   S3Client,
@@ -178,6 +179,33 @@ export async function uploadFileToMinio(input: {
       objectKey: input.objectKey,
       sizeBytes: stats.size,
     };
+  } finally {
+    client.destroy();
+  }
+}
+
+export async function deleteMinioObject(
+  config: MinioConnectionConfig,
+  objectKey: string,
+  bucket = config.bucket,
+): Promise<{ bucket: string; objectKey: string }> {
+  const client = createMinioS3Client(config);
+  try {
+    await client.send(
+      new DeleteObjectCommand({
+        Bucket: bucket,
+        Key: objectKey,
+      }),
+      { abortSignal: AbortSignal.timeout(30_000) },
+    );
+    return { bucket, objectKey };
+  } catch (error) {
+    // S3-compatible stores may return 404 when a previous cleanup already
+    // removed the object. Cleanup is intentionally idempotent.
+    if (errorStatus(error) === 404) {
+      return { bucket, objectKey };
+    }
+    throw error;
   } finally {
     client.destroy();
   }

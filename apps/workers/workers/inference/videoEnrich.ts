@@ -7,7 +7,12 @@ import {
   bookmarkStage3Jobs,
   bookmarks,
 } from "@karakeep/db/schema";
-import { triggerSearchReindex, ZOpenAIRequest } from "@karakeep/shared-server";
+import {
+  deleteMinioObject,
+  getStoredIntegrationsConfig,
+  triggerSearchReindex,
+  ZOpenAIRequest,
+} from "@karakeep/shared-server";
 import { InferenceClient } from "@karakeep/shared/inference";
 import logger from "@karakeep/shared/logger";
 import { DequeuedJob } from "@karakeep/shared/queueing";
@@ -15,6 +20,7 @@ import { DequeuedJob } from "@karakeep/shared/queueing";
 import { completePipelineStage, startPipelineStage } from "../../pipeline";
 
 const TRANSCRIPT_CHUNK_SIZE = 12_000;
+const MINIO_DELETE_ATTEMPTS = 3;
 
 const zVideoEnrichmentResultSchema = z.object({
   title: z.string().trim().min(1),
@@ -109,6 +115,44 @@ function chunkTranscript(
   }
   if (current) chunks.push(current);
   return chunks;
+}
+
+async function cleanupStage2MinioObject(stage3Job: {
+  sourceBucket: string | null;
+  sourceObjectKey: string | null;
+}): Promise<"deleted" | "skipped"> {
+  const objectKey = stage3Job.sourceObjectKey?.trim();
+  if (!objectKey) {
+    return "skipped";
+  }
+  const integrations = await getStoredIntegrationsConfig(db);
+  if (!integrations.minio) {
+    throw new Error("MinIO 尚未配置，无法删除阶段二临时对象");
+  }
+  const bucket = stage3Job.sourceBucket?.trim() || integrations.minio.bucket;
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= MINIO_DELETE_ATTEMPTS; attempt += 1) {
+    try {
+      await deleteMinioObject(integrations.minio, objectKey, bucket);
+      logger.info(
+        `[video-enrich] Deleted temporary MinIO object ${bucket}/${objectKey}`,
+      );
+      return "deleted";
+    } catch (error) {
+      lastError = error;
+      logger.warn(
+        `[video-enrich] Failed to delete temporary MinIO object ${bucket}/${objectKey} (attempt ${attempt}/${MINIO_DELETE_ATTEMPTS}): ${error instanceof Error ? error.message : String(error)}`,
+      );
+      if (attempt < MINIO_DELETE_ATTEMPTS) {
+        await new Promise((resolve) => setTimeout(resolve, attempt * 1_000));
+      }
+    }
+  }
+
+  throw new Error(
+    `删除阶段二 MinIO 临时对象失败 (${bucket}/${objectKey}): ${lastError instanceof Error ? lastError.message : String(lastError)}`,
+  );
 }
 
 async function buildSourceText(
@@ -254,6 +298,8 @@ ${sourceText}`;
       .run();
   });
 
+  const minioCleanup = await cleanupStage2MinioObject(stage3Job);
+
   await completePipelineStage({
     runId: pipelineRunId,
     stage: 4,
@@ -263,6 +309,7 @@ ${sourceText}`;
       title: enrichment.title,
       summary: enrichment.summary,
       description: enrichment.description,
+      minioCleanup,
     },
   });
 

@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { S3Client } from "@aws-sdk/client-s3";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createPresignedMinioGetUrl } from "./minio";
+import { createPresignedMinioGetUrl, deleteMinioObject } from "./minio";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("createPresignedMinioGetUrl", () => {
   it("builds a path-style SigV4 GET URL with encoded object key", async () => {
@@ -27,5 +32,53 @@ describe("createPresignedMinioGetUrl", () => {
     expect(url.searchParams.get("X-Amz-Expires")).toBe("900");
     expect(url.searchParams.get("X-Amz-SignedHeaders")).toBe("host");
     expect(url.searchParams.get("X-Amz-Signature")).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe("deleteMinioObject", () => {
+  const config = {
+    endpoint: "http://192.168.1.8:9000",
+    bucket: "karakeep-staging",
+    accessKey: "test-access",
+    secretKey: "test-secret",
+  };
+
+  it("deletes the requested bucket and object", async () => {
+    const send = vi
+      .spyOn(S3Client.prototype, "send")
+      .mockResolvedValueOnce({} as never);
+
+    const result = await deleteMinioObject(
+      config,
+      "wechat-channels/bookmark-1/video.mp4",
+      "custom-bucket",
+    );
+
+    expect(result).toEqual({
+      bucket: "custom-bucket",
+      objectKey: "wechat-channels/bookmark-1/video.mp4",
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]?.[0]).toMatchObject({
+      input: {
+        Bucket: "custom-bucket",
+        Key: "wechat-channels/bookmark-1/video.mp4",
+      },
+    });
+  });
+
+  it("treats an already missing object as deleted", async () => {
+    vi.spyOn(S3Client.prototype, "send").mockRejectedValueOnce(
+      Object.assign(new Error("not found"), {
+        $metadata: { httpStatusCode: 404 },
+      }),
+    );
+
+    await expect(
+      deleteMinioObject(config, "wechat-channels/bookmark-1/missing.mp4"),
+    ).resolves.toEqual({
+      bucket: config.bucket,
+      objectKey: "wechat-channels/bookmark-1/missing.mp4",
+    });
   });
 });
