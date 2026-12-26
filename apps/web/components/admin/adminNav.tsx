@@ -2,6 +2,7 @@ import type { TFunction } from "i18next";
 import {
   Activity,
   ListChecks,
+  ListTree,
   Server,
   Users,
   Video,
@@ -35,6 +36,11 @@ export function adminNavGroups(t: TFunction): SectionNavGroup[] {
           name: t("admin.admin_tools.admin_tools"),
           icon: <Wrench className="size-4" />,
           path: "/admin/admin_tools",
+        },
+        {
+          name: t("admin.pipeline_service.nav"),
+          icon: <ListTree className="size-4" />,
+          path: "/admin/pipeline",
         },
         {
           name: t("admin.wxmp_service.nav"),

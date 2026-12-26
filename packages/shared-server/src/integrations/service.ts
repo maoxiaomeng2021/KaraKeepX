@@ -5,6 +5,7 @@ import { bookmarkWxmpTaskLinks } from "@karakeep/db/schema";
 import type {
   MinioIntegrationConfig,
   PublicIntegrationsConfig,
+  TaskPaginationQuery,
   SaveMinioIntegrationInput,
   SaveVideoCaptionerIntegrationInput,
   SaveWxmpIntegrationInput,
@@ -13,6 +14,7 @@ import type {
   TestWxmpIntegrationInput,
   VideoCaptionerIntegrationConfig,
   VideoCaptionerStatus,
+  VideoCaptionerTasksResponse,
   WxmpIntegrationConfig,
   WxmpTask,
   WxmpTasksResponse,
@@ -27,7 +29,10 @@ import {
   toPublicIntegrationsConfig,
 } from "./config";
 import { ensureMinioBucket, testMinioConnection } from "./minio";
-import { checkVideoCaptionerOnline } from "./videocaptioner";
+import {
+  checkVideoCaptionerOnline,
+  fetchVideoCaptionerTaskPage,
+} from "./videocaptioner";
 import { createWxmpClient } from "./wxmp";
 
 export async function getPublicIntegrationsConfig(
@@ -279,7 +284,18 @@ export function attachWxmpTaskBookmarkRefs(
   });
 }
 
-export async function listWxmpTasks(db: DB): Promise<WxmpTasksResponse> {
+export async function listWxmpTasks(
+  db: DB,
+  opts: Partial<TaskPaginationQuery> = {},
+): Promise<WxmpTasksResponse> {
+  const page = Math.max(1, Math.trunc(opts.page ?? 1));
+  const pageSize = Math.min(100, Math.max(1, Math.trunc(opts.pageSize ?? 10)));
+  const emptyPagination = {
+    page,
+    pageSize,
+    total: 0,
+    totalPages: 1,
+  };
   const stored = await getStoredIntegrationsConfig(db);
   if (!stored.wxmp) {
     return {
@@ -288,11 +304,15 @@ export async function listWxmpTasks(db: DB): Promise<WxmpTasksResponse> {
       error: null,
       tasks: [],
       summary: null,
+      ...emptyPagination,
     };
   }
 
   try {
-    const result = await createWxmpClient(stored.wxmp).listQueueTasks();
+    const result = await createWxmpClient(stored.wxmp).listQueueTasks({
+      page,
+      pageSize,
+    });
     const taskIds = result.tasks.map((task) => task.id);
     if (taskIds.length === 0) {
       return result;
@@ -315,6 +335,52 @@ export async function listWxmpTasks(db: DB): Promise<WxmpTasksResponse> {
       error: error instanceof Error ? error.message : String(error),
       tasks: [],
       summary: null,
+      ...emptyPagination,
+    };
+  }
+}
+
+export async function listVideoCaptionerTasks(
+  db: DB,
+  opts: Partial<TaskPaginationQuery> = {},
+): Promise<VideoCaptionerTasksResponse> {
+  const page = Math.max(1, Math.trunc(opts.page ?? 1));
+  const pageSize = Math.min(100, Math.max(1, Math.trunc(opts.pageSize ?? 10)));
+  const emptyPagination = {
+    page,
+    pageSize,
+    total: 0,
+    totalPages: 1,
+  };
+  const stored = await getStoredIntegrationsConfig(db);
+  if (!stored.videocaptioner) {
+    return {
+      configured: false,
+      connected: false,
+      error: null,
+      tasks: [],
+      queueLength: null,
+      processingCount: null,
+      stats: null,
+      ...emptyPagination,
+    };
+  }
+
+  try {
+    return await fetchVideoCaptionerTaskPage(stored.videocaptioner.baseUrl, {
+      page,
+      pageSize,
+    });
+  } catch (error) {
+    return {
+      configured: true,
+      connected: false,
+      error: error instanceof Error ? error.message : String(error),
+      tasks: [],
+      queueLength: null,
+      processingCount: null,
+      stats: null,
+      ...emptyPagination,
     };
   }
 }

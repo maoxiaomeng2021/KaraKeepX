@@ -12,6 +12,8 @@ import { InferenceClient } from "@karakeep/shared/inference";
 import logger from "@karakeep/shared/logger";
 import { DequeuedJob } from "@karakeep/shared/queueing";
 
+import { completePipelineStage, startPipelineStage } from "../../pipeline";
+
 const TRANSCRIPT_CHUNK_SIZE = 12_000;
 
 const zVideoEnrichmentResultSchema = z.object({
@@ -147,6 +149,13 @@ export async function runVideoEnrich(
   inferenceClient: InferenceClient,
   stage3JobId?: string,
 ): Promise<void> {
+  const pipelineRunId = job.data.pipelineRunId;
+  await startPipelineStage({
+    runId: pipelineRunId,
+    stage: 4,
+    attempt: job.runNumber + 1,
+    progress: 10,
+  });
   const bookmark = await db.query.bookmarks.findFirst({
     where: eq(bookmarks.id, bookmarkId),
     columns: { id: true, userId: true, title: true },
@@ -243,6 +252,18 @@ ${sourceText}`;
       })
       .where(eq(bookmarkStage3Jobs.id, stage3Job.id))
       .run();
+  });
+
+  await completePipelineStage({
+    runId: pipelineRunId,
+    stage: 4,
+    status: "completed",
+    output: {
+      contentInputSource: selection.source,
+      title: enrichment.title,
+      summary: enrichment.summary,
+      description: enrichment.description,
+    },
   });
 
   await triggerSearchReindex(bookmarkId, {

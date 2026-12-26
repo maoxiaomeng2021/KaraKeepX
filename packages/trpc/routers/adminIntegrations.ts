@@ -1,30 +1,44 @@
 import { TRPCError } from "@trpc/server";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { bookmarkPipelineRuns, bookmarkStage3Jobs } from "@karakeep/db/schema";
 import {
   clearMinioIntegration,
   clearVideoCaptionerIntegration,
   clearWxmpIntegration,
   createMinioBucket,
+  EnrichmentQueue,
   getPublicIntegrationsConfig,
   getVideoCaptionerStatus,
+  listPipelineRuns,
+  listVideoCaptionerTasks,
   listWxmpTasks,
+  LowPriorityCrawlerQueue,
+  OpenAIQueue,
+  preparePipelineStageRetry,
+  QueuePriority,
   saveMinioIntegration,
   saveVideoCaptionerIntegration,
   saveWxmpIntegration,
+  Stage3Queue,
   testMinioIntegration,
   testVideoCaptionerIntegration,
   testWxmpIntegration,
 } from "@karakeep/shared-server";
 import {
+  zPipelineRunsResponseSchema,
   zPublicIntegrationsConfigSchema,
+  zRetryPipelineStageSchema,
   zSaveMinioIntegrationSchema,
   zSaveVideoCaptionerIntegrationSchema,
   zSaveWxmpIntegrationSchema,
+  zTaskPaginationQuerySchema,
   zTestMinioIntegrationSchema,
   zTestVideoCaptionerIntegrationSchema,
   zTestWxmpIntegrationSchema,
   zVideoCaptionerStatusSchema,
+  zVideoCaptionerTasksResponseSchema,
   zWxmpTasksResponseSchema,
 } from "@karakeep/shared/types/integrations";
 
@@ -35,6 +49,18 @@ const zConnectionTestResult = z.union([
   z.object({ ok: z.literal(true) }),
   z.object({ ok: z.literal(false), error: z.string() }),
 ]);
+
+const zRetryPipelineStageResult = z.object({
+  ok: z.literal(true),
+  runId: z.string(),
+  stage: z.number().int().min(1).max(4),
+  attempt: z.number().int().min(1),
+  queue: z.string(),
+});
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
 
 export const adminIntegrationsRouter = router({
   getConfig: adminSystemProcedure
@@ -50,7 +76,7 @@ export const adminIntegrationsRouter = router({
       } catch (error) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: error instanceof Error ? error.message : String(error),
+          message: errorMessage(error),
         });
       }
     }),
@@ -68,7 +94,7 @@ export const adminIntegrationsRouter = router({
       } catch (error) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: error instanceof Error ? error.message : String(error),
+          message: errorMessage(error),
         });
       }
     }),
@@ -91,7 +117,7 @@ export const adminIntegrationsRouter = router({
       } catch (error) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: error instanceof Error ? error.message : String(error),
+          message: errorMessage(error),
         });
       }
     }),
@@ -127,6 +153,136 @@ export const adminIntegrationsRouter = router({
     .mutation(async ({ input, ctx }) => createMinioBucket(ctx.db, input)),
 
   listWxmpTasks: adminSystemProcedure
+    .input(zTaskPaginationQuerySchema.optional())
     .output(zWxmpTasksResponseSchema)
-    .query(async ({ ctx }) => listWxmpTasks(ctx.db)),
+    .query(async ({ input, ctx }) => listWxmpTasks(ctx.db, input)),
+
+  listVideoCaptionerTasks: adminSystemProcedure
+    .input(zTaskPaginationQuerySchema.optional())
+    .output(zVideoCaptionerTasksResponseSchema)
+    .query(async ({ input, ctx }) => listVideoCaptionerTasks(ctx.db, input)),
+
+  listPipelineRuns: adminSystemProcedure
+    .input(zTaskPaginationQuerySchema.optional())
+    .output(zPipelineRunsResponseSchema)
+    .query(async ({ input, ctx }) => listPipelineRuns(ctx.db, input)),
+
+  retryPipelineStage: adminSystemProcedure
+    .input(zRetryPipelineStageSchema)
+    .output(zRetryPipelineStageResult)
+    .mutation(async ({ input, ctx }) => {
+      let target;
+      try {
+        target = await preparePipelineStageRetry(ctx.db, input);
+      } catch (error) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: errorMessage(error),
+        });
+      }
+      if (target.provider !== "wechat-channels") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `暂不支持重试 provider=${target.provider}`,
+        });
+      }
+
+      const enqueueOptions = {
+        priority: QueuePriority.Low,
+        groupId: "admin",
+        idempotencyKey: `pipeline-retry:${target.runId}:${target.stage}:${target.attempt}`,
+      };
+      let queue: string;
+      try {
+        switch (target.stage) {
+          case 1:
+            await LowPriorityCrawlerQueue.enqueue(
+              {
+                bookmarkId: target.bookmarkId,
+                pipelineRunId: target.runId,
+              },
+              enqueueOptions,
+            );
+            queue = "low_priority_crawler_queue";
+            break;
+          case 2:
+            await EnrichmentQueue.enqueue(
+              {
+                bookmarkId: target.bookmarkId,
+                provider: "wechat-channels",
+                pipelineRunId: target.runId,
+              },
+              enqueueOptions,
+            );
+            queue = "enrichment_queue";
+            break;
+          case 3:
+            await ctx.db
+              .update(bookmarkStage3Jobs)
+              .set({
+                status: "queued",
+                progress: 0,
+                stage: "retry_queued",
+                rpcTaskId: null,
+                error: null,
+                modifiedAt: new Date(),
+              })
+              .where(eq(bookmarkStage3Jobs.bookmarkId, target.bookmarkId));
+            await Stage3Queue.enqueue(
+              {
+                bookmarkId: target.bookmarkId,
+                provider: "videocaptioner-rpc",
+                pipelineRunId: target.runId,
+              },
+              enqueueOptions,
+            );
+            queue = "stage3_queue";
+            break;
+          case 4: {
+            const stage3Job = await ctx.db.query.bookmarkStage3Jobs.findFirst({
+              where: eq(bookmarkStage3Jobs.bookmarkId, target.bookmarkId),
+            });
+            if (!stage3Job) {
+              throw new Error("阶段 3 尚未创建任务，无法单独重试阶段 4");
+            }
+            await OpenAIQueue.enqueue(
+              {
+                bookmarkId: target.bookmarkId,
+                type: "video-enrich",
+                stage3JobId: stage3Job.id,
+                pipelineRunId: target.runId,
+              },
+              enqueueOptions,
+            );
+            queue = "openai_queue";
+            break;
+          }
+          default:
+            throw new Error(`未知流水线阶段: ${target.stage}`);
+        }
+      } catch (error) {
+        const message = errorMessage(error);
+        await ctx.db
+          .update(bookmarkPipelineRuns)
+          .set({
+            status: "failed",
+            lastError: `重试入队失败: ${message}`,
+            finishedAt: new Date(),
+            modifiedAt: new Date(),
+          })
+          .where(eq(bookmarkPipelineRuns.id, target.runId));
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message,
+        });
+      }
+
+      return {
+        ok: true as const,
+        runId: target.runId,
+        stage: target.stage,
+        attempt: target.attempt,
+        queue,
+      };
+    }),
 });

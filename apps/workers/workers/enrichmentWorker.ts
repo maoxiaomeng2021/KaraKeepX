@@ -24,6 +24,13 @@ import logger from "@karakeep/shared/logger";
 import { DequeuedJob, getQueueClient } from "@karakeep/shared/queueing";
 
 import { workerStatsCounter } from "../metrics";
+import {
+  completePipelineStage,
+  failPipelineStage,
+  skipRemainingPipelineStages,
+  startPipelineStage,
+  updatePipelineStageProgress,
+} from "../pipeline";
 import { getBookmarkDetails } from "../workerUtils";
 import { withWorkerEventLog, withWorkerTracing } from "../workerTracing";
 
@@ -184,7 +191,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 async function runEnrichment(job: DequeuedJob<ZEnrichmentRequest>) {
-  const { bookmarkId, provider } = job.data;
+  const { bookmarkId, provider, pipelineRunId } = job.data;
   const jobRowId = await upsertJobRow(bookmarkId, provider);
   addLogFields<"enrichmentWorker.run">({
     "bookmark.id": bookmarkId,
@@ -192,6 +199,14 @@ async function runEnrichment(job: DequeuedJob<ZEnrichmentRequest>) {
   });
 
   try {
+    if (pipelineRunId) {
+      await startPipelineStage({
+        runId: pipelineRunId,
+        stage: 2,
+        attempt: job.runNumber + 1,
+        progress: 5,
+      });
+    }
     if (provider !== "wechat-channels") {
       throw new Error(`不支持的 enrichment provider: ${provider}`);
     }
@@ -246,6 +261,14 @@ async function runEnrichment(job: DequeuedJob<ZEnrichmentRequest>) {
       stage: "wxmp_queue",
       wxmpTaskId,
     });
+    if (pipelineRunId) {
+      await updatePipelineStageProgress({
+        runId: pipelineRunId,
+        stage: 2,
+        progress: 20,
+        outputJson: { wxmpTaskId },
+      });
+    }
     addLogFields<"enrichmentWorker.run">({ "wxmp.task_id": wxmpTaskId });
 
     const deadline =
@@ -274,14 +297,22 @@ async function runEnrichment(job: DequeuedJob<ZEnrichmentRequest>) {
         break;
       }
 
+      const downloadProgress = Math.max(
+        20,
+        Math.min(85, 20 + Math.round((task.progress ?? 0) * 0.65)),
+      );
       await updateJob(jobRowId, {
         status: "downloading",
-        progress: Math.max(
-          20,
-          Math.min(85, 20 + Math.round((task.progress ?? 0) * 0.65)),
-        ),
+        progress: downloadProgress,
         stage: task.status,
       });
+      if (pipelineRunId) {
+        await updatePipelineStageProgress({
+          runId: pipelineRunId,
+          stage: 2,
+          progress: downloadProgress,
+        });
+      }
       await sleep(POLL_INTERVAL_MS, job.abortSignal);
     }
 
@@ -307,6 +338,13 @@ async function runEnrichment(job: DequeuedJob<ZEnrichmentRequest>) {
       progress: 90,
       stage: "minio_upload",
     });
+    if (pipelineRunId) {
+      await updatePipelineStageProgress({
+        runId: pipelineRunId,
+        stage: 2,
+        progress: 90,
+      });
+    }
     addLogFields<"enrichmentWorker.run">({
       "enrichment.status": "uploading",
     });
@@ -338,12 +376,29 @@ async function runEnrichment(job: DequeuedJob<ZEnrichmentRequest>) {
       `[Enrichment][${job.id}] Uploaded ${fileName} to ${integrations.minio.bucket}/${objectKey} (${stats.size} bytes)`,
     );
 
+    if (pipelineRunId) {
+      await completePipelineStage({
+        runId: pipelineRunId,
+        stage: 2,
+        output: {
+          wxmpTaskId,
+          bucket: integrations.minio.bucket,
+          objectKey,
+          fileName,
+          sizeBytes: stats.size,
+          sha256,
+          contentType,
+        },
+      });
+    }
+
     if (integrations.videocaptioner) {
       try {
         await Stage3Queue.enqueue(
           {
             bookmarkId,
             provider: "videocaptioner-rpc",
+            pipelineRunId,
           },
           {
             priority: job.priority,
@@ -363,10 +418,31 @@ async function runEnrichment(job: DequeuedJob<ZEnrichmentRequest>) {
           stage: "stage3_enqueue_failed",
           error: `阶段三入队失败: ${message}`,
         });
+        if (pipelineRunId) {
+          await failPipelineStage({
+            runId: pipelineRunId,
+            stage: 2,
+            error,
+          }).catch(() => undefined);
+        }
+        throw new Error(`阶段三入队失败: ${message}`);
       }
+    } else if (pipelineRunId) {
+      await skipRemainingPipelineStages({
+        runId: pipelineRunId,
+        fromStage: 3,
+        reason: "VideoCaptioner RPC 未配置，已跳过阶段 3/4",
+      });
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    if (pipelineRunId) {
+      await failPipelineStage({
+        runId: pipelineRunId,
+        stage: 2,
+        error,
+      }).catch(() => undefined);
+    }
     await updateJob(jobRowId, {
       status: "failed",
       error: message,

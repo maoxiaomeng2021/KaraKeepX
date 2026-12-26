@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type {
+  TaskPaginationQuery,
   WxmpTask,
   WxmpTasksResponse,
 } from "@karakeep/shared/types/integrations";
@@ -212,7 +213,14 @@ export class WxmpClient {
     };
   }
 
-  async listQueueTasks(): Promise<WxmpTasksResponse> {
+  async listQueueTasks(
+    opts: Partial<TaskPaginationQuery> = {},
+  ): Promise<WxmpTasksResponse> {
+    const requestedPage = Math.max(1, Math.trunc(opts.page ?? 1));
+    const pageSize = Math.min(
+      100,
+      Math.max(1, Math.trunc(opts.pageSize ?? 10)),
+    );
     const state = await this.getQueueRaw();
     const allTasks: WxmpTask[] = state.tasks.map((task) => ({
       id: task.id,
@@ -247,15 +255,23 @@ export class WxmpClient {
         summary[task.status as keyof typeof summary] += 1;
       }
     }
-    const tasks = [...allTasks]
-      .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
-      .slice(0, 100);
+    const sortedTasks = [...allTasks].sort(
+      (a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0),
+    );
+    const total = sortedTasks.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(requestedPage, totalPages);
+    const tasks = sortedTasks.slice((page - 1) * pageSize, page * pageSize);
     return {
       configured: true,
       connected: true,
       error: null,
       tasks,
       summary,
+      page,
+      pageSize,
+      total,
+      totalPages,
     };
   }
 

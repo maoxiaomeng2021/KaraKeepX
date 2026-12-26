@@ -15,6 +15,7 @@ import { DequeuedJob, getQueueClient } from "@karakeep/shared/queueing";
 
 import { workerStatsCounter } from "../../metrics";
 import { withWorkerEventLog, withWorkerTracing } from "../../workerTracing";
+import { failPipelineStage } from "../../pipeline";
 import { runSummarization, SummarizationOutcome } from "./summarize";
 import { runTagging } from "./tagging";
 import { markVideoEnrichmentFailed, runVideoEnrich } from "./videoEnrich";
@@ -126,6 +127,13 @@ export class OpenAiWorker {
                 parsed.data.stage3JobId,
                 job.error,
               ).catch(() => undefined);
+              if (parsed.data.pipelineRunId) {
+                await failPipelineStage({
+                  runId: parsed.data.pipelineRunId,
+                  stage: 4,
+                  error: job.error,
+                }).catch(() => undefined);
+              }
             }
           }
         },

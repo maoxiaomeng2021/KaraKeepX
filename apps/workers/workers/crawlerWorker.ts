@@ -85,6 +85,12 @@ import {
   crawlerStatusCodeCounter,
   workerStatsCounter,
 } from "../metrics";
+import {
+  completePipelineStage,
+  failPipelineStage,
+  startPipelineRun,
+  startPipelineStage,
+} from "../pipeline";
 import { getBookmarkDomain, selectRunProxies } from "../network";
 import { abortRace, raceWith } from "../utils";
 import { withWorkerEventLog, withWorkerTracing } from "../workerTracing";
@@ -360,30 +366,91 @@ async function runCrawler(
         `Using parse provider "${parseProvider.provider.id}" (rule "${parseProvider.rule.id}") for ${truncateUrl(url)}`,
       );
 
-      const result = await raceWith(
-        parseProvider.provider.fetchBasic(ctx),
-        abortRace(ctx.abortSignal),
-      );
-      job.abortSignal.throwIfAborted();
-
-      await persistParseProviderResult(ctx, result, {
-        imageAssetId: oldImageAssetId,
-        contentAssetId: oldContentAssetId,
-        videoAssetId: oldVideoAssetId,
-      });
-      await enqueuePostCrawlJobs(ctx, job, { skipVideoDownload: true });
-      if (parseProvider.provider.id === WECHAT_CHANNELS_PROVIDER_ID) {
-        await EnrichmentQueue.enqueue(
-          {
+      const trackPipeline =
+        parseProvider.provider.id === WECHAT_CHANNELS_PROVIDER_ID;
+      const pipelineRunId = trackPipeline
+        ? (request.data.pipelineRunId ??
+          (await startPipelineRun({
             bookmarkId,
-            provider: WECHAT_CHANNELS_PROVIDER_ID,
-          },
-          {
-            priority: job.priority,
-            groupId: ctx.userId,
-            idempotencyKey: `enrichment:${bookmarkId}:${job.id}`,
-          },
+            provider: parseProvider.provider.id,
+            ruleId: parseProvider.rule.id,
+            triggerKey: `crawl:${job.id}`,
+          })))
+        : undefined;
+      if (pipelineRunId) {
+        await startPipelineStage({
+          runId: pipelineRunId,
+          stage: 1,
+          attempt: job.runNumber + 1,
+          progress: 10,
+        });
+      }
+
+      let result;
+      try {
+        result = await raceWith(
+          parseProvider.provider.fetchBasic(ctx),
+          abortRace(ctx.abortSignal),
         );
+        job.abortSignal.throwIfAborted();
+
+        await persistParseProviderResult(ctx, result, {
+          imageAssetId: oldImageAssetId,
+          contentAssetId: oldContentAssetId,
+          videoAssetId: oldVideoAssetId,
+        });
+      } catch (error) {
+        if (pipelineRunId) {
+          await failPipelineStage({
+            runId: pipelineRunId,
+            stage: 1,
+            error,
+          }).catch(() => undefined);
+        }
+        throw error;
+      }
+
+      if (pipelineRunId) {
+        await completePipelineStage({
+          runId: pipelineRunId,
+          stage: 1,
+          output: {
+            provider: parseProvider.provider.id,
+            ruleId: parseProvider.rule.id,
+            url,
+            title: result.metadata.title ?? null,
+            author: result.metadata.author ?? null,
+            publisher: result.metadata.publisher ?? null,
+            assetCount: result.assets?.length ?? 0,
+          },
+        });
+      }
+
+      await enqueuePostCrawlJobs(ctx, job, { skipVideoDownload: true });
+      if (trackPipeline) {
+        try {
+          await EnrichmentQueue.enqueue(
+            {
+              bookmarkId,
+              provider: WECHAT_CHANNELS_PROVIDER_ID,
+              pipelineRunId,
+            },
+            {
+              priority: job.priority,
+              groupId: ctx.userId,
+              idempotencyKey: `enrichment:${bookmarkId}:${job.id}`,
+            },
+          );
+        } catch (error) {
+          if (pipelineRunId) {
+            await failPipelineStage({
+              runId: pipelineRunId,
+              stage: 2,
+              error,
+            }).catch(() => undefined);
+          }
+          throw error;
+        }
       }
       return { status: "completed" };
     }

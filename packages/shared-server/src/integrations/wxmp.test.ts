@@ -83,6 +83,45 @@ describe("WxmpClient", () => {
     expect(JSON.stringify(result)).not.toContain("secret-key");
   });
 
+  it("paginates tasks after sorting while keeping the full summary", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({ ok: true }, 200, {
+          "set-cookie": "wmp_session=session-token; Path=/",
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          tasks: [
+            { id: "task-old", status: "completed", updated_at: 100 },
+            { id: "task-new", status: "completed", updated_at: 300 },
+            { id: "task-mid", status: "failed", updated_at: 200 },
+          ],
+        }),
+      );
+
+    const client = new WxmpClient(
+      {
+        baseUrl: "http://wxmp.local:5200",
+        username: "admin",
+        password: "password",
+      },
+      fetchMock,
+    );
+
+    const result = await client.listQueueTasks({ page: 2, pageSize: 1 });
+
+    expect(result).toMatchObject({
+      page: 2,
+      pageSize: 1,
+      total: 3,
+      totalPages: 3,
+      summary: { total: 3, completed: 2, failed: 1 },
+    });
+    expect(result.tasks.map((task) => task.id)).toEqual(["task-mid"]);
+  });
+
   it("re-authenticates once after a 401", async () => {
     const fetchMock = vi
       .fn<typeof fetch>()

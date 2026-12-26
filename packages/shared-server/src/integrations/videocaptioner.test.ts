@@ -4,6 +4,7 @@ import {
   checkVideoCaptionerOnline,
   createVideoCaptionerUrlTask,
   fetchVideoCaptionerFile,
+  fetchVideoCaptionerTaskPage,
   getVideoCaptionerTask,
 } from "./videocaptioner";
 
@@ -163,6 +164,75 @@ describe("VideoCaptioner task helpers", () => {
       trace_id: "trace-7",
       audio_path: "/app/data/video.audio.wav",
     });
+  });
+
+  it("lists paginated RPC tasks without exposing presigned source URLs", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      jsonResponse({
+        success: true,
+        page: 2,
+        page_size: 2,
+        pages: 4,
+        total: 7,
+        queue_length: 1,
+        processing_count: 1,
+        stats: { total: 7, completed: 5, running: 1, queued: 1 },
+        tasks: [
+          {
+            task_id: 15,
+            state: "failed",
+            current_progress: 3400,
+            current_message: "任务失败",
+            error: "transcribe failed",
+            trace_id: "karakeep:stage3:bookmark-1",
+            source_type: "url",
+            source_url: "http://minio.local/video.mp4?X-Amz-Signature=secret",
+            created_at: "2026-12-26T10:07:17.807",
+            started_at: "2026-12-26T10:07:17.918",
+            completed_at: "2026-12-26T10:07:25.584",
+            video_path: "/app/video.mp4",
+            audio_path: "/app/audio.wav",
+            raw_subtitle_path: "/app/raw.srt",
+            summary: "  a useful summary  ",
+          },
+        ],
+      }),
+    );
+
+    const result = await fetchVideoCaptionerTaskPage(
+      "http://192.168.1.10:5055/",
+      { page: 2, pageSize: 2 },
+      fetchMock,
+    );
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "http://192.168.1.10:5055/api/tasks?page=2&page_size=2",
+    );
+    expect(result).toMatchObject({
+      configured: true,
+      connected: true,
+      page: 2,
+      pageSize: 2,
+      total: 7,
+      totalPages: 4,
+      queueLength: 1,
+      processingCount: 1,
+      stats: { total: 7, completed: 5, running: 1, queued: 1 },
+    });
+    expect(result.tasks[0]).toMatchObject({
+      taskId: 15,
+      state: "failed",
+      progress: 34,
+      traceId: "karakeep:stage3:bookmark-1",
+      bookmarkId: "bookmark-1",
+      hasVideo: true,
+      hasAudio: true,
+      hasRawSubtitle: true,
+      hasSummary: true,
+      summaryPreview: "a useful summary",
+      asrEmpty: false,
+    });
+    expect(JSON.stringify(result)).not.toContain("X-Amz-Signature");
   });
 
   it("downloads a task file and reports HTTP failures", async () => {

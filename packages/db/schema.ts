@@ -470,6 +470,77 @@ export const bookmarkWxmpTaskLinks = sqliteTable(
   (tb) => [index("bookmarkWxmpTaskLinks_bookmarkId_idx").on(tb.bookmarkId)],
 );
 
+export const bookmarkPipelineRuns = sqliteTable(
+  "bookmarkPipelineRuns",
+  {
+    id: text("id").notNull().primaryKey(),
+    bookmarkId: text("bookmarkId")
+      .notNull()
+      .references(() => bookmarks.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    ruleId: text("ruleId"),
+    triggerKey: text("triggerKey").notNull().unique(),
+    status: text("status", {
+      enum: ["running", "completed", "failed", "cancelled"],
+    })
+      .notNull()
+      .default("running"),
+    currentStage: integer("currentStage").notNull().default(1),
+    overallProgress: integer("overallProgress").notNull().default(0),
+    startedAt: createdAtField("startedAt"),
+    finishedAt: integer("finishedAt", { mode: "timestamp" }),
+    durationMs: integer("durationMs"),
+    totalRetries: integer("totalRetries").notNull().default(0),
+    lastError: text("lastError"),
+    modifiedAt: modifiedAtField(),
+  },
+  (tb) => [
+    index("bookmarkPipelineRuns_bookmarkId_idx").on(tb.bookmarkId),
+    index("bookmarkPipelineRuns_status_idx").on(tb.status),
+    index("bookmarkPipelineRuns_startedAt_idx").on(tb.startedAt),
+  ],
+);
+
+export const bookmarkPipelineStages = sqliteTable(
+  "bookmarkPipelineStages",
+  {
+    id: text("id").notNull().primaryKey(),
+    runId: text("runId")
+      .notNull()
+      .references(() => bookmarkPipelineRuns.id, { onDelete: "cascade" }),
+    stage: integer("stage").notNull(),
+    status: text("status", {
+      enum: [
+        "pending",
+        "running",
+        "completed",
+        "degraded",
+        "failed",
+        "cancelled",
+      ],
+    })
+      .notNull()
+      .default("pending"),
+    progress: integer("progress").notNull().default(0),
+    attempt: integer("attempt").notNull().default(0),
+    maxAttempts: integer("maxAttempts").notNull().default(1),
+    startedAt: integer("startedAt", { mode: "timestamp" }),
+    finishedAt: integer("finishedAt", { mode: "timestamp" }),
+    durationMs: integer("durationMs"),
+    outputJson: text("outputJson", { mode: "json" }).$type<Record<
+      string,
+      unknown
+    > | null>(),
+    error: text("error"),
+    modifiedAt: modifiedAtField(),
+  },
+  (tb) => [
+    unique().on(tb.runId, tb.stage),
+    index("bookmarkPipelineStages_runId_idx").on(tb.runId),
+    index("bookmarkPipelineStages_status_idx").on(tb.status),
+  ],
+);
+
 export const bookmarkStage3Jobs = sqliteTable(
   "bookmarkStage3Jobs",
   {

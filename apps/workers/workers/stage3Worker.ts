@@ -38,6 +38,12 @@ import logger from "@karakeep/shared/logger";
 import { DequeuedJob, getQueueClient } from "@karakeep/shared/queueing";
 
 import { workerStatsCounter } from "../metrics";
+import {
+  completePipelineStage,
+  failPipelineStage,
+  startPipelineStage,
+  updatePipelineStageProgress,
+} from "../pipeline";
 import { withWorkerEventLog, withWorkerTracing } from "../workerTracing";
 
 const STAGE3_TRACE_PREFIX = "karakeep:stage3:";
@@ -351,7 +357,7 @@ export class Stage3Worker {
 }
 
 async function runStage3(job: DequeuedJob<ZStage3Request>) {
-  const { bookmarkId, provider } = job.data;
+  const { bookmarkId, provider, pipelineRunId } = job.data;
   addLogFields<"stage3Worker.run">({
     "bookmark.id": bookmarkId,
     "stage3.provider": provider,
@@ -361,6 +367,12 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
   let tempDir: string | null = null;
 
   try {
+    await startPipelineStage({
+      runId: pipelineRunId,
+      stage: 3,
+      attempt: job.runNumber + 1,
+      progress: 5,
+    });
     const enrichment = await db.query.bookmarkEnrichments.findFirst({
       where: eq(bookmarkEnrichments.bookmarkId, bookmarkId),
     });
@@ -462,11 +474,20 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
         0,
         Math.min(100, Math.round((task.current_progress ?? 0) / 100)),
       );
+      const stageProgress = Math.max(
+        10,
+        Math.min(70, 10 + Math.round(rpcPercent * 0.6)),
+      );
       await updateStage3Job(jobRowId, {
         status: "processing",
-        progress: Math.max(10, Math.min(70, 10 + Math.round(rpcPercent * 0.6))),
+        progress: stageProgress,
         stage: task.state,
         error: task.error ?? null,
+      });
+      await updatePipelineStageProgress({
+        runId: pipelineRunId,
+        stage: 3,
+        progress: stageProgress,
       });
       if (["completed", "failed", "cancelled"].includes(task.state)) {
         break;
@@ -494,6 +515,11 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
       rpcSummary: task.summary?.trim() || null,
       rpcDescription: task.description?.trim() || null,
       error: rpcError,
+    });
+    await updatePipelineStageProgress({
+      runId: pipelineRunId,
+      stage: 3,
+      progress: 75,
     });
 
     tempDir = await fs.promises.mkdtemp(
@@ -743,11 +769,46 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
       transcript: transcript || null,
       error: null,
     });
+
+    const pipelineStageStatus =
+      rpcFailed || asrEmpty ? "degraded" : "completed";
+    await completePipelineStage({
+      runId: pipelineRunId,
+      stage: 3,
+      status: pipelineStageStatus,
+      output: {
+        rpcTaskId,
+        traceId: task.trace_id ?? prepared.traceId,
+        rpcState: task.state,
+        rpcFailed,
+        rpcError,
+        asrEmpty,
+        asrError,
+        subtitleCount: segments.length,
+        assets: [
+          ...persisted.map((artifact) => ({
+            kind: artifact.kind,
+            fileName: artifact.fileName,
+            assetId: artifact.assetId,
+            sizeBytes: artifact.sizeBytes,
+          })),
+          {
+            kind: "metadata",
+            fileName: "stage3-metadata.json",
+            assetId: metadataArtifact.assetId,
+            sizeBytes: metadataArtifact.sizeBytes,
+          },
+        ],
+      },
+      error: pipelineStageStatus === "degraded" ? (rpcError ?? asrError) : null,
+    });
+
     await OpenAIQueue.enqueue(
       {
         bookmarkId,
         type: "video-enrich",
         stage3JobId: jobRowId,
+        pipelineRunId,
       },
       {
         priority: job.priority,
@@ -761,6 +822,11 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    await failPipelineStage({
+      runId: pipelineRunId,
+      stage: 3,
+      error,
+    }).catch(() => undefined);
     if (jobRowId) {
       const isFinalAttempt =
         job.runNumber >= Stage3Queue.opts.defaultJobArgs.numRetries;

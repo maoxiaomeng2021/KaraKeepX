@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AdminCard } from "@/components/admin/AdminCard";
+import { AdminPagination } from "@/components/admin/AdminPagination";
 import type { BadgeProps } from "@/components/ui/badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -143,11 +144,16 @@ export default function WxmpService() {
     }),
   );
   const config = configQuery.data;
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const queueQuery = useQuery(
-    api.admin.integrations.listWxmpTasks.queryOptions(undefined, {
-      refetchInterval: 3_000,
-      refetchOnWindowFocus: false,
-    }),
+    api.admin.integrations.listWxmpTasks.queryOptions(
+      { page, pageSize },
+      {
+        refetchInterval: 3_000,
+        refetchOnWindowFocus: false,
+      },
+    ),
   );
 
   const [wxmp, setWxmp] = useState({
@@ -771,6 +777,20 @@ export default function WxmpService() {
                 ))}
               </div>
             )}
+            {queue.total > 0 ? (
+              <AdminPagination
+                page={queue.page}
+                pageSize={queue.pageSize}
+                total={queue.total}
+                totalPages={queue.totalPages}
+                disabled={queueQuery.isFetching}
+                onPageChange={setPage}
+                onPageSizeChange={(nextPageSize) => {
+                  setPageSize(nextPageSize);
+                  setPage(1);
+                }}
+              />
+            ) : null}
           </>
         )}
       </AdminCard>

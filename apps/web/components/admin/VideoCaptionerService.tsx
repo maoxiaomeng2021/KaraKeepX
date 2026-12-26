@@ -2,17 +2,23 @@
 
 import { useState } from "react";
 import { AdminCard } from "@/components/admin/AdminCard";
+import { AdminPagination } from "@/components/admin/AdminPagination";
+import type { BadgeProps } from "@/components/ui/badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
 import { toast } from "@/components/ui/sonner";
 import { useTranslation } from "@/lib/i18n/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2, RefreshCw, Video } from "lucide-react";
 
 import { useTRPC } from "@karakeep/shared-react/trpc";
-import type { VideoCaptionerStatus } from "@karakeep/shared/types/integrations";
+import type {
+  VideoCaptionerStatus,
+  VideoCaptionerTaskSummary,
+} from "@karakeep/shared/types/integrations";
 
 const DEFAULT_VIDEOCAPTIONER_URL = "http://192.168.1.10:5055";
 
@@ -25,6 +31,152 @@ function StatCard({ label, value }: { label: string; value: number }) {
     <div className="rounded-md border bg-background/50 px-3 py-2">
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className="mt-0.5 text-lg font-semibold tabular-nums">{value}</p>
+    </div>
+  );
+}
+
+function formatDuration(ms: number | null): string {
+  if (ms === null) return "—";
+  const rounded = Math.max(0, Math.round(ms / 1000));
+  const hours = Math.floor(rounded / 3600);
+  const minutes = Math.floor((rounded % 3600) / 60);
+  const seconds = rounded % 60;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes}m ${seconds}s`;
+  return `${seconds}s`;
+}
+
+function formatTaskTime(value: string | null): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+}
+
+function taskBadgeVariant(state: string): BadgeProps["variant"] {
+  if (state === "failed" || state === "cancelled") return "destructive";
+  if (state === "completed") return "secondary";
+  if (state === "running" || state === "processing") return "default";
+  return "outline";
+}
+
+function CaptionerTaskRow({ task }: { task: VideoCaptionerTaskSummary }) {
+  const { t } = useTranslation();
+  const artifacts = [
+    {
+      label: t("admin.video_captioner_service.task_asset_video"),
+      show: task.hasVideo,
+    },
+    {
+      label: t("admin.video_captioner_service.task_asset_audio"),
+      show: task.hasAudio,
+    },
+    {
+      label: t("admin.video_captioner_service.task_asset_subtitle"),
+      show:
+        task.hasRawSubtitle ||
+        task.hasTranslatedSubtitle ||
+        task.hasAssSubtitle,
+    },
+    {
+      label: t("admin.video_captioner_service.task_asset_summary"),
+      show: task.hasSummary,
+    },
+  ].filter((artifact) => artifact.show);
+  const createdAt = formatTaskTime(task.createdAt);
+  const completedAt = formatTaskTime(task.completedAt);
+
+  return (
+    <div className="rounded-lg border bg-background/50 p-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium">RPC #{task.taskId}</span>
+            {task.sourceType ? (
+              <Badge variant="outline">{task.sourceType}</Badge>
+            ) : null}
+          </div>
+          {task.traceId || task.bookmarkId ? (
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+              {task.traceId ? (
+                <code className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 font-mono">
+                  {t("admin.video_captioner_service.task_trace_id")}:{" "}
+                  {task.traceId}
+                </code>
+              ) : null}
+              {task.bookmarkId ? (
+                <code className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 font-mono">
+                  {t("admin.video_captioner_service.task_bookmark_id")}:{" "}
+                  {task.bookmarkId}
+                </code>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+        <Badge variant={taskBadgeVariant(task.state)}>
+          {t(
+            `admin.video_captioner_service.task_state_${task.state}`,
+            task.state,
+          )}
+        </Badge>
+      </div>
+
+      <div className="mt-3 flex items-center gap-3">
+        <Progress value={task.progress} className="h-2 flex-1" />
+        <span className="w-11 text-right text-xs tabular-nums">
+          {task.progress}%
+        </span>
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <span>
+          {t("admin.video_captioner_service.task_duration")}:{" "}
+          {formatDuration(task.durationMs)}
+        </span>
+        {task.message ? <span>{task.message}</span> : null}
+        {createdAt ? <span>{createdAt}</span> : null}
+        {completedAt ? <span>→ {completedAt}</span> : null}
+      </div>
+
+      {task.error ? (
+        <p className="mt-2 break-words text-xs text-destructive">
+          {task.error}
+        </p>
+      ) : null}
+      {task.summaryError ? (
+        <p className="mt-2 break-words text-xs text-destructive">
+          {t("admin.video_captioner_service.task_summary_error")}:{" "}
+          {task.summaryError}
+        </p>
+      ) : null}
+
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        {artifacts.length > 0 ? (
+          artifacts.map((artifact) => (
+            <Badge key={artifact.label} variant="secondary">
+              {artifact.label}
+            </Badge>
+          ))
+        ) : (
+          <span className="text-xs text-muted-foreground">
+            {t("admin.video_captioner_service.task_no_artifacts")}
+          </span>
+        )}
+        {task.asrEmpty ? (
+          <Badge variant="outline">
+            {t("admin.video_captioner_service.task_asr_empty")}
+          </Badge>
+        ) : null}
+      </div>
+
+      {task.summaryPreview ? (
+        <p
+          className="mt-2 line-clamp-3 break-words text-xs text-muted-foreground"
+          title={task.summaryPreview}
+        >
+          {t("admin.video_captioner_service.task_summary_preview")}:{" "}
+          {task.summaryPreview}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -45,6 +197,17 @@ export default function VideoCaptionerService() {
       refetchOnWindowFocus: false,
     }),
   );
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const tasksQuery = useQuery(
+    api.admin.integrations.listVideoCaptionerTasks.queryOptions(
+      { page, pageSize },
+      {
+        refetchInterval: 10_000,
+        refetchOnWindowFocus: false,
+      },
+    ),
+  );
 
   const configuredUrl = configQuery.data?.videocaptioner.baseUrl ?? "";
   const [editedUrl, setEditedUrl] = useState<string | null>(null);
@@ -63,6 +226,9 @@ export default function VideoCaptionerService() {
       ),
       queryClient.invalidateQueries(
         api.admin.integrations.getVideoCaptionerStatus.pathFilter(),
+      ),
+      queryClient.invalidateQueries(
+        api.admin.integrations.listVideoCaptionerTasks.pathFilter(),
       ),
     ]);
 
@@ -319,7 +485,7 @@ export default function VideoCaptionerService() {
             disabled={statusQuery.isFetching}
             onClick={() => {
               setTestStatus(null);
-              void statusQuery.refetch();
+              void Promise.all([statusQuery.refetch(), tasksQuery.refetch()]);
             }}
           >
             <RefreshCw
@@ -338,6 +504,92 @@ export default function VideoCaptionerService() {
             </Button>
           ) : null}
         </div>
+      </AdminCard>
+
+      <AdminCard className="space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-semibold">
+              {t("admin.video_captioner_service.task_list_title")}
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {t("admin.video_captioner_service.task_list_description")}
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={tasksQuery.isFetching}
+            onClick={() => void tasksQuery.refetch()}
+          >
+            <RefreshCw
+              className={`mr-1.5 size-3.5 ${tasksQuery.isFetching ? "animate-spin" : ""}`}
+            />
+            {t("admin.video_captioner_service.task_refresh")}
+          </Button>
+        </div>
+
+        {!tasksQuery.data ? (
+          <p className="text-sm text-muted-foreground">…</p>
+        ) : !tasksQuery.data.configured ? (
+          <p className="text-sm text-muted-foreground">
+            {t("admin.video_captioner_service.task_not_configured_hint")}
+          </p>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge
+                variant={tasksQuery.data.connected ? "default" : "destructive"}
+              >
+                {tasksQuery.data.connected
+                  ? t("admin.video_captioner_service.connected")
+                  : t("admin.video_captioner_service.disconnected")}
+              </Badge>
+              {tasksQuery.data.queueLength !== null ? (
+                <Badge variant="outline">
+                  {t("admin.video_captioner_service.queue_length")}:{" "}
+                  {tasksQuery.data.queueLength}
+                </Badge>
+              ) : null}
+              {tasksQuery.data.processingCount !== null ? (
+                <Badge variant="outline">
+                  {t("admin.video_captioner_service.task_processing_count")}:{" "}
+                  {tasksQuery.data.processingCount}
+                </Badge>
+              ) : null}
+            </div>
+            {tasksQuery.data.error ? (
+              <p className="text-sm text-destructive">
+                {tasksQuery.data.error}
+              </p>
+            ) : null}
+            {tasksQuery.data.tasks.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {t("admin.video_captioner_service.task_no_tasks")}
+              </p>
+            ) : (
+              <div className="grid gap-2">
+                {tasksQuery.data.tasks.map((task) => (
+                  <CaptionerTaskRow key={task.taskId} task={task} />
+                ))}
+              </div>
+            )}
+            {tasksQuery.data.total > 0 ? (
+              <AdminPagination
+                page={tasksQuery.data.page}
+                pageSize={tasksQuery.data.pageSize}
+                total={tasksQuery.data.total}
+                totalPages={tasksQuery.data.totalPages}
+                disabled={tasksQuery.isFetching}
+                onPageChange={setPage}
+                onPageSizeChange={(nextPageSize) => {
+                  setPageSize(nextPageSize);
+                  setPage(1);
+                }}
+              />
+            ) : null}
+          </>
+        )}
       </AdminCard>
     </div>
   );

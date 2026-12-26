@@ -80,6 +80,8 @@ export async function startQueue() {
 // Link Crawler
 export const zCrawlLinkRequestSchema = z.object({
   bookmarkId: z.string(),
+  // Set only by an admin manual pipeline retry. Normal crawls create a new run.
+  pipelineRunId: z.string().optional(),
   runInference: z.boolean().optional(),
   archiveFullPage: z.boolean().optional().default(false),
   storePdf: z.boolean().optional().default(false),
@@ -133,6 +135,7 @@ export const zOpenAIRequestSchema = z.object({
   embedding: z.array(z.number()).optional(),
   // Links a video-enrich inference job back to its Stage 3 media job.
   stage3JobId: z.string().optional(),
+  pipelineRunId: z.string().optional(),
 });
 export type ZOpenAIRequest = z.infer<typeof zOpenAIRequestSchema>;
 
@@ -320,6 +323,7 @@ export const VideoWorkerQueue = createDeferredQueue<ZVideoRequest>(
 export const zEnrichmentRequestSchema = z.object({
   bookmarkId: z.string(),
   provider: z.string().default("wechat-channels"),
+  pipelineRunId: z.string().optional(),
 });
 export type ZEnrichmentRequest = z.infer<typeof zEnrichmentRequestSchema>;
 
@@ -336,6 +340,7 @@ export const EnrichmentQueue = createDeferredQueue<ZEnrichmentRequest>(
 export const zStage3RequestSchema = z.object({
   bookmarkId: z.string(),
   provider: z.string().default("videocaptioner-rpc"),
+  pipelineRunId: z.string().optional(),
 });
 export type ZStage3Request = z.infer<typeof zStage3RequestSchema>;
 

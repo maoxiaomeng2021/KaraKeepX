@@ -165,6 +165,12 @@ export const zWxmpTaskSchema = z.object({
 });
 export type WxmpTask = z.infer<typeof zWxmpTaskSchema>;
 
+export const zTaskPaginationQuerySchema = z.object({
+  page: z.number().int().min(1).default(1),
+  pageSize: z.number().int().min(1).max(100).default(10),
+});
+export type TaskPaginationQuery = z.infer<typeof zTaskPaginationQuerySchema>;
+
 export const zWxmpTasksResponseSchema = z.object({
   configured: z.boolean(),
   connected: z.boolean(),
@@ -182,5 +188,122 @@ export const zWxmpTasksResponseSchema = z.object({
       cancelled: z.number(),
     })
     .nullable(),
+  page: z.number().int().min(1),
+  pageSize: z.number().int().min(1),
+  total: z.number().int().nonnegative(),
+  totalPages: z.number().int().min(1),
 });
 export type WxmpTasksResponse = z.infer<typeof zWxmpTasksResponseSchema>;
+
+export const zVideoCaptionerTaskSummarySchema = z.object({
+  taskId: z.number().int(),
+  state: z.string(),
+  progress: z.number().int().min(0).max(100),
+  message: z.string().nullable(),
+  error: z.string().nullable(),
+  traceId: z.string().nullable(),
+  bookmarkId: z.string().nullable(),
+  sourceType: z.string().nullable(),
+  createdAt: z.string().nullable(),
+  startedAt: z.string().nullable(),
+  completedAt: z.string().nullable(),
+  durationMs: z.number().int().nonnegative().nullable(),
+  hasVideo: z.boolean(),
+  hasAudio: z.boolean(),
+  hasRawSubtitle: z.boolean(),
+  hasTranslatedSubtitle: z.boolean(),
+  hasAssSubtitle: z.boolean(),
+  hasSummary: z.boolean(),
+  summaryError: z.string().nullable(),
+  summaryPreview: z.string().nullable(),
+  descriptionPreview: z.string().nullable(),
+  asrEmpty: z.boolean(),
+});
+export type VideoCaptionerTaskSummary = z.infer<
+  typeof zVideoCaptionerTaskSummarySchema
+>;
+
+export const zVideoCaptionerTasksResponseSchema = z.object({
+  configured: z.boolean(),
+  connected: z.boolean(),
+  error: z.string().nullable(),
+  tasks: z.array(zVideoCaptionerTaskSummarySchema),
+  page: z.number().int().min(1),
+  pageSize: z.number().int().min(1),
+  total: z.number().int().nonnegative(),
+  totalPages: z.number().int().min(1),
+  queueLength: z.number().int().nullable(),
+  processingCount: z.number().int().nullable(),
+  stats: z.record(z.string(), z.number()).nullable(),
+});
+export type VideoCaptionerTasksResponse = z.infer<
+  typeof zVideoCaptionerTasksResponseSchema
+>;
+
+export const zPipelineStageNumberSchema = z.number().int().min(1).max(4);
+
+export const zPipelineStageStatusSchema = z.enum([
+  "pending",
+  "running",
+  "completed",
+  "degraded",
+  "failed",
+  "cancelled",
+]);
+export type PipelineStageStatus = z.infer<typeof zPipelineStageStatusSchema>;
+
+export const zPipelineStageSchema = z.object({
+  stage: zPipelineStageNumberSchema,
+  status: zPipelineStageStatusSchema,
+  progress: z.number().int().min(0).max(100),
+  attempt: z.number().int().nonnegative(),
+  maxAttempts: z.number().int().positive(),
+  startedAt: z.string().nullable(),
+  finishedAt: z.string().nullable(),
+  durationMs: z.number().int().nonnegative().nullable(),
+  outputJson: z.record(z.string(), z.unknown()).nullable(),
+  error: z.string().nullable(),
+});
+export type PipelineStage = z.infer<typeof zPipelineStageSchema>;
+
+export const zPipelineRunStatusSchema = z.enum([
+  "running",
+  "completed",
+  "failed",
+  "cancelled",
+]);
+export type PipelineRunStatus = z.infer<typeof zPipelineRunStatusSchema>;
+
+export const zPipelineRunSchema = z.object({
+  id: z.string(),
+  bookmarkId: z.string(),
+  bookmarkTitle: z.string().nullable(),
+  bookmarkUrl: z.string().nullable(),
+  provider: z.string(),
+  ruleId: z.string().nullable(),
+  status: zPipelineRunStatusSchema,
+  currentStage: z.number().int().min(1).max(4),
+  overallProgress: z.number().int().min(0).max(100),
+  startedAt: z.string(),
+  finishedAt: z.string().nullable(),
+  durationMs: z.number().int().nonnegative().nullable(),
+  totalRetries: z.number().int().nonnegative(),
+  lastError: z.string().nullable(),
+  stages: z.array(zPipelineStageSchema),
+});
+export type PipelineRun = z.infer<typeof zPipelineRunSchema>;
+
+export const zPipelineRunsResponseSchema = z.object({
+  runs: z.array(zPipelineRunSchema),
+  page: z.number().int().min(1),
+  pageSize: z.number().int().min(1),
+  total: z.number().int().nonnegative(),
+  totalPages: z.number().int().min(1),
+});
+export type PipelineRunsResponse = z.infer<typeof zPipelineRunsResponseSchema>;
+
+export const zRetryPipelineStageSchema = z.object({
+  runId: z.string(),
+  stage: zPipelineStageNumberSchema,
+});
+export type RetryPipelineStageInput = z.infer<typeof zRetryPipelineStageSchema>;
