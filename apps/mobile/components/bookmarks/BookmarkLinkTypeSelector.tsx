@@ -7,42 +7,11 @@ import { useMenuIconColors } from "@/lib/useMenuIconColors";
 import { MenuView } from "@react-native-menu/menu";
 import { ChevronDown } from "lucide-react-native";
 
-import { BookmarkTypes, ZBookmark } from "@karakeep/shared/types/bookmarks";
+import { ZBookmark } from "@karakeep/shared/types/bookmarks";
+import { getAvailableLinkViewTypes } from "@/lib/linkViews";
+import type { BookmarkLinkViewType } from "@/lib/linkViews";
 
-export type BookmarkLinkType =
-  | "overview"
-  | "browser"
-  | "reader"
-  | "screenshot"
-  | "archive"
-  | "pdf";
-
-function getAvailableViewTypes(bookmark: ZBookmark): BookmarkLinkType[] {
-  if (bookmark.content.type !== BookmarkTypes.LINK) {
-    return [];
-  }
-
-  const availableTypes: BookmarkLinkType[] = ["overview", "browser", "reader"];
-
-  if (bookmark.assets.some((asset) => asset.assetType === "screenshot")) {
-    availableTypes.push("screenshot");
-  }
-
-  if (
-    bookmark.assets.some(
-      (asset) =>
-        asset.assetType === "precrawledArchive" ||
-        asset.assetType === "fullPageArchive",
-    )
-  ) {
-    availableTypes.push("archive");
-  }
-  if (bookmark.assets.some((asset) => asset.assetType === "pdf")) {
-    availableTypes.push("pdf");
-  }
-
-  return availableTypes;
-}
+export type BookmarkLinkType = BookmarkLinkViewType;
 
 interface BookmarkLinkTypeSelectorProps {
   type: BookmarkLinkType;
@@ -55,7 +24,7 @@ export default function BookmarkLinkTypeSelector({
   onChange,
   bookmark,
 }: BookmarkLinkTypeSelectorProps) {
-  const availableTypes = getAvailableViewTypes(bookmark);
+  const availableTypes = getAvailableLinkViewTypes(bookmark);
   const { t } = useTranslation();
   const { menuIconColor } = useMenuIconColors();
   const { colors } = useColorScheme();

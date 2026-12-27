@@ -19,6 +19,10 @@ import QueryPageState from "@/components/QueryPageState";
 import { useTranslation } from "@/lib/i18n/hooks";
 import { shouldUseGlassPill } from "@/lib/ios";
 import {
+  getAvailableLinkViewTypes,
+  resolveAvailableLinkViewType,
+} from "@/lib/linkViews";
+import {
   getOfflineLibraryScope,
   useOfflineArticle,
 } from "@/lib/offlineLibrary";
@@ -116,10 +120,17 @@ export default function BookmarkView() {
       defaultLinkType = preferred;
     }
   }
+  const availableLinkTypes =
+    displayedBookmark?.content.type === BookmarkTypes.LINK
+      ? getAvailableLinkViewTypes(displayedBookmark)
+      : [];
   const displayedBookmarkLinkType: BookmarkLinkType =
     isOffline && offlineArticle
       ? "reader"
-      : (pickedLinkType ?? defaultLinkType);
+      : resolveAvailableLinkViewType(
+          availableLinkTypes,
+          pickedLinkType ?? defaultLinkType,
+        );
 
   if (!displayedBookmark) {
     return <QueryPageState error={error} onRetry={refetch} />;

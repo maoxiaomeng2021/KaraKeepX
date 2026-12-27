@@ -152,8 +152,10 @@ export function BookmarkLinkPdfPreview({ bookmark }: { bookmark: ZBookmark }) {
 
 export function BookmarkLinkReaderPreview({
   bookmark,
+  onChangePreviewType,
 }: {
   bookmark: ZBookmark;
+  onChangePreviewType?: (type: BookmarkLinkType) => void;
 }) {
   const { t } = useTranslation();
   const actions = useCommonActions();
@@ -301,6 +303,38 @@ export function BookmarkLinkReaderPreview({
     throw new Error("Wrong content type rendered");
   }
 
+  const htmlContent = displayedBookmarkWithContent.content.htmlContent ?? "";
+  const originalUrl = displayedBookmarkWithContent.content.url;
+  if (!htmlContent.trim()) {
+    return (
+      <View className="flex-1 items-center justify-center gap-3 bg-background px-6">
+        <BookOpen size={40} className="text-muted-foreground" />
+        <Text variant="heading" className="text-center">
+          {t("bookmarks.reader_unavailable_title")}
+        </Text>
+        <Text color="tertiary" className="text-center">
+          {t("bookmarks.reader_unavailable_description")}
+        </Text>
+        <View className="mt-2 flex-row flex-wrap justify-center gap-2">
+          {onChangePreviewType ? (
+            <Button
+              variant="secondary"
+              onPress={() => onChangePreviewType("overview")}
+            >
+              <Text>{t("bookmarks.view_overview")}</Text>
+            </Button>
+          ) : null}
+          <Button variant="secondary" onPress={() => void refetch()}>
+            <Text>{t("actions.retry")}</Text>
+          </Button>
+          <Button onPress={() => openUrlExternally(originalUrl)}>
+            <Text>{t("bookmarks.view_original")}</Text>
+          </Button>
+        </View>
+      </View>
+    );
+  }
+
   // Same as the screen behind it, so short articles don't end in a seam.
   const readerBackground = isDark ? "#000000" : "#f2f2f7";
   const contentStyle: React.CSSProperties = {
@@ -353,7 +387,7 @@ export function BookmarkLinkReaderPreview({
         </View>
       )}
       <BookmarkHtmlHighlighterDom
-        htmlContent={displayedBookmarkWithContent.content.htmlContent ?? ""}
+        htmlContent={htmlContent}
         contentStyle={contentStyle}
         isDark={isDark}
         highlights={highlights?.highlights ?? []}

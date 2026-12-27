@@ -45,7 +45,12 @@ export default function BookmarkLinkView({
     case "browser":
       return <BookmarkLinkBrowserPreview bookmark={bookmark} />;
     case "reader":
-      return <BookmarkLinkReaderPreview bookmark={bookmark} />;
+      return (
+        <BookmarkLinkReaderPreview
+          bookmark={bookmark}
+          onChangePreviewType={onChangePreviewType}
+        />
+      );
     case "screenshot":
       return <BookmarkLinkScreenshotPreview bookmark={bookmark} />;
     case "archive":

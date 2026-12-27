@@ -208,6 +208,8 @@
     "view_overview": "Overview",
     "view_original": "View original",
     "try_reader_view": "Try reader view",
+    "reader_unavailable_title": "No readable content",
+    "reader_unavailable_description": "This page doesn't have an article body that can be shown in the reader. Try the page overview, retry, or open the original page.",
     "view_browser": "Browser",
     "view_screenshot": "Screenshot",
     "view_archived_page": "Archived Page",
