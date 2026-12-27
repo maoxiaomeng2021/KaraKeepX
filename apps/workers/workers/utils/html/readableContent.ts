@@ -7,6 +7,8 @@ import DOMPurify from "dompurify";
 import { JSDOM } from "jsdom";
 import { parseHTML } from "linkedom";
 
+import serverConfig from "@karakeep/shared/config";
+
 import { stripNonContentMarkupForDom } from "./htmlPreprocess";
 import type { ReaderViewAssessment } from "./readerViewAssessment";
 import { getSiteAdapters } from "./sites";
@@ -219,6 +221,40 @@ function hasVisibleContent(root: HTMLElement): boolean {
   );
 }
 
+/**
+ * Reader content is displayed on the Karakeep origin, which is commonly HTTPS.
+ * Resolve relative image URLs against the crawled page, upgrade HTTP images
+ * when the reader itself is HTTPS (avoiding mixed-content blocking), and omit
+ * the Karakeep Referer so image hosts with hotlink rules don't reject the
+ * image.
+ */
+function normalizeReaderImages(document: Document, pageUrl: string): void {
+  let shouldUpgradeHttp = false;
+  try {
+    shouldUpgradeHttp =
+      new URL(pageUrl).protocol === "https:" ||
+      new URL(serverConfig.publicUrl).protocol === "https:";
+  } catch {
+    // Keep HTTP URLs when the URLs can't be parsed.
+  }
+
+  for (const img of Array.from(document.querySelectorAll("img"))) {
+    const rawSrc = img.getAttribute("src")?.trim();
+    if (rawSrc && !/^(?:data|blob|javascript):/i.test(rawSrc)) {
+      try {
+        const resolved = new URL(rawSrc, pageUrl);
+        if (shouldUpgradeHttp && resolved.protocol === "http:") {
+          resolved.protocol = "https:";
+        }
+        img.setAttribute("src", resolved.href);
+      } catch {
+        // Leave malformed URLs untouched.
+      }
+    }
+    img.setAttribute("referrerpolicy", "no-referrer");
+  }
+}
+
 export function extractReadableContent(
   htmlContent: string,
   url: string,
@@ -256,8 +292,9 @@ export function extractReadableContent(
       }
       const sanitized = purify.sanitize(content);
       purifyWindow.document.body.innerHTML = sanitized;
+      normalizeReaderImages(purifyWindow.document, url);
       if (hasVisibleContent(purifyWindow.document.body)) {
-        purifiedHTML = sanitized;
+        purifiedHTML = purifyWindow.document.body.innerHTML;
         break;
       }
     }
@@ -297,8 +334,10 @@ export function sanitizeProvidedContent(
 } {
   const purifyWindow = new JSDOM("").window;
   try {
-    const purifiedHTML = DOMPurify(purifyWindow).sanitize(contentHtml);
-    purifyWindow.document.body.innerHTML = purifiedHTML;
+    purifyWindow.document.body.innerHTML =
+      DOMPurify(purifyWindow).sanitize(contentHtml);
+    normalizeReaderImages(purifyWindow.document, url);
+    const purifiedHTML = purifyWindow.document.body.innerHTML;
     const domHtml = opts?.alreadyPreprocessed
       ? sourceHtml
       : stripNonContentMarkupForDom(sourceHtml);

@@ -153,8 +153,38 @@ describe("extractReadableContent", () => {
     expect(threadsResult.readableContent?.content).toContain("THREADS_POST");
   });
 
+  test("upgrades mixed-content images and omits the reader Referer", () => {
+    const html = `
+      <html>
+        <body>
+          <article>
+            <h1>Image note</h1>
+            <p>${paragraph}</p>
+            <p>${paragraph}</p>
+            <img src="http://images2017.cnblogs.com/blog/pic.jpg" alt="first">
+            <img src="/images/relative.png" alt="second">
+          </article>
+        </body>
+      </html>
+    `;
+
+    const result = extractReadableContent(
+      html,
+      "https://www.cnblogs.com/p/8435552.html",
+    );
+    const content = result.readableContent?.content ?? "";
+
+    expect(content).toContain(
+      'src="https://images2017.cnblogs.com/blog/pic.jpg"',
+    );
+    expect(content).toContain(
+      'src="https://www.cnblogs.com/images/relative.png"',
+    );
+    expect(content.match(/referrerpolicy="no-referrer"/g)).toHaveLength(2);
+  });
+
   test("sanitizes provided HTML and assesses reader view", () => {
-    const provided = `<script>alert(1)</script>${Array.from({ length: 5 }, () => `<p>${paragraph}</p>`).join("")}`;
+    const provided = `<script>alert(1)</script>${Array.from({ length: 5 }, () => `<p>${paragraph}</p>`).join("")}<img src="http://example.com/pic.jpg">`;
     const source = `<html><head><meta property="og:type" content="article"></head><body><article>${provided}</article></body></html>`;
 
     const result = sanitizeProvidedContent(
@@ -164,6 +194,12 @@ describe("extractReadableContent", () => {
     );
     expect(result.readableContent.content).not.toContain("<script>");
     expect(result.readableContent.content).toContain("article paragraph");
+    expect(result.readableContent.content).toContain(
+      'src="https://example.com/pic.jpg"',
+    );
+    expect(result.readableContent.content).toContain(
+      'referrerpolicy="no-referrer"',
+    );
     expect(result.readerViewAssessment.status).toBe("readable");
   });
 });
