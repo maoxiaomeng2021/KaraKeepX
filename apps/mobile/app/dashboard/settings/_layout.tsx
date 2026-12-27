@@ -74,6 +74,10 @@ export default function SettingsLayout() {
         options={{ title: t("settings.subscription") }}
       />
       <Stack.Screen name="usage" options={{ title: t("headers.statistics") }} />
+      <Stack.Screen
+        name="app-update"
+        options={{ title: t("app_update.title") }}
+      />
       <Stack.Screen name="ai" options={{ title: t("headers.ai_settings") }} />
       <Stack.Screen
         name="ai-tag-style"

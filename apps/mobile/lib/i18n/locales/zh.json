@@ -420,6 +420,27 @@
     "dock_save_note": "保存笔记",
     "dock_add_note": "添加笔记"
   },
+  "app_update": {
+    "title": "检查更新",
+    "current_version": "当前版本",
+    "latest_version": "最新版本",
+    "checking": "正在检查更新…",
+    "check_again": "重新检查",
+    "check_failed": "检查更新失败，请检查网络后重试。",
+    "up_to_date_title": "已是最新版本",
+    "up_to_date_description": "当前已是最新版本（v{{version}}）。",
+    "update_available_title": "发现新版本 v{{version}}",
+    "update_available_description": "当前版本 v{{current}}，可以在应用内直接下载并安装更新。",
+    "release_notes": "更新内容",
+    "update_now": "一键更新",
+    "open_release_page": "打开发布页",
+    "downloading": "正在下载… {{percent}}%",
+    "downloading_starting": "正在开始下载…",
+    "install_failed": "更新下载或安装失败，请重试或前往发布页下载。",
+    "installer_opened": "已打开系统安装器，请按系统提示完成安装。",
+    "ios_hint": "应用内自动安装仅支持 Android；iOS 会打开浏览器中的发布页。",
+    "footer": "更新检查以 KaraKeepX 发布的最新 Android 版本为准。首次更新时，Android 可能会要求允许从此来源安装应用。"
+  },
   "settings": {
     "preferences": "偏好设置",
     "theme": "主题",

@@ -69,6 +69,7 @@ export default {
         ? "app.hoarder.hoardermobile.dev"
         : "app.hoarder.hoardermobile",
       versionCode: 64,
+      permissions: ["android.permission.REQUEST_INSTALL_PACKAGES"],
     },
     plugins: [
       "./plugins/trust-local-certs.js",

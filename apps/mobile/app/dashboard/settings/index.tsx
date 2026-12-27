@@ -226,6 +226,11 @@ export default function Settings() {
           onPress={() => router.push("/test-connection")}
         />
         <SettingsSeparator />
+        <SettingsNavigationRow
+          label={t("app_update.title")}
+          onPress={() => router.push("/dashboard/settings/app-update")}
+        />
+        <SettingsSeparator />
         <SettingsValueRow
           label={t("settings.app_version")}
           value={Constants.expoConfig?.version ?? t("settings.unknown_version")}

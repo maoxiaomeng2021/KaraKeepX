@@ -429,6 +429,27 @@
     "dock_save_note": "Save note",
     "dock_add_note": "Add a note"
   },
+  "app_update": {
+    "title": "Check for Updates",
+    "current_version": "Current version",
+    "latest_version": "Latest version",
+    "checking": "Checking for updates...",
+    "check_again": "Check again",
+    "check_failed": "Couldn't check for updates. Please check your network connection and try again.",
+    "up_to_date_title": "You're up to date",
+    "up_to_date_description": "You're using the latest version (v{{version}}).",
+    "update_available_title": "Version v{{version}} is available",
+    "update_available_description": "You're on v{{current}}. Download and install the update without leaving the app.",
+    "release_notes": "What's new",
+    "update_now": "Update now",
+    "open_release_page": "Open release page",
+    "downloading": "Downloading... {{percent}}%",
+    "downloading_starting": "Starting download...",
+    "install_failed": "The update couldn't be downloaded or installed. Please try again or use the release page.",
+    "installer_opened": "The Android installer has opened. Follow the system prompts to finish installing.",
+    "ios_hint": "Automatic in-app installation is only available on Android. On iOS, the release page will open in your browser.",
+    "footer": "Updates are checked against the latest Android release published for KaraKeepX. On first update, Android may ask you to allow installing apps from this source."
+  },
   "settings": {
     "preferences": "Preferences",
     "theme": "Theme",
