@@ -1,0 +1,116 @@
+name: Mobile App Release
+
+on:
+  push:
+    tags:
+      - "mobile/v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (for example mobile/v1.17.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4.3.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.28.9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3.2.2
+        with:
+          packages: platform-tools
+
+      - name: Install Android build dependencies
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
+
+      - name: Prebuild Android project
+        working-directory: apps/mobile
+        env:
+          CI: "1"
+          EXPO_NO_TELEMETRY: "1"
+          SENTRY_DISABLE_AUTO_UPLOAD: "true"
+        run: pnpm exec expo prebuild --platform android --no-install --clean
+
+      - name: Build release APK
+        working-directory: apps/mobile/android
+        env:
+          CI: "1"
+          NODE_ENV: production
+          SENTRY_DISABLE_AUTO_UPLOAD: "true"
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Stage APK
+        run: cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk karakeep.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: karakeep-android
+          path: karakeep.apk
+
+  macos:
+    name: Build macOS DMG
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4.3.1
+
+      - name: Build macOS app
+        run: ./apps/macos/build.sh
+        env:
+          KARAKEEP_MACOS_VERSION: 1.17.0
+          KARAKEEP_MACOS_BUILD: "1"
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: karakeep-macos
+          path: apps/macos/dist/karakeep-macos.dmg
+
+  release:
+    name: Publish GitHub Release
+    needs: [android, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4.6.2
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create or update release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: Karakeep Mobile ${{ inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: release-assets/*
