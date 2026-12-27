@@ -1303,7 +1303,9 @@
     "title": "Download app",
     "android": "Android APK",
     "macos": "macOS",
-    "all_releases": "All releases"
+    "all_releases": "All releases",
+    "qr_title": "Scan to download",
+    "qr_description": "Use your phone to scan and download the Android APK. No sign-in required."
   },
   "lists": {
     "all_lists": "All lists",

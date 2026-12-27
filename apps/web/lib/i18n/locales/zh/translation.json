@@ -1262,7 +1262,9 @@
     "title": "下载 App",
     "android": "Android APK",
     "macos": "macOS",
-    "all_releases": "查看全部版本"
+    "all_releases": "查看全部版本",
+    "qr_title": "扫码下载 Android APK",
+    "qr_description": "使用手机扫码后点击即可下载，无需登录验证。"
   },
   "lists": {
     "all_lists": "所有列表",
