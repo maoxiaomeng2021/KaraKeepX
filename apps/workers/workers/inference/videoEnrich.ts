@@ -14,7 +14,7 @@ import {
   triggerSearchReindex,
   ZOpenAIRequest,
 } from "@karakeep/shared-server";
-import { InferenceClient } from "@karakeep/shared/inference";
+import { InferenceClient } from "@karakeep/shared-server/inference";
 import logger from "@karakeep/shared/logger";
 import { DequeuedJob } from "@karakeep/shared/queueing";
 

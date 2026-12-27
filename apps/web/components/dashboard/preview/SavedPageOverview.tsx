@@ -7,15 +7,12 @@ import { BookOpen, ExternalLink, Globe2 } from "lucide-react";
 
 import type { ZBookmarkedLink } from "@karakeep/shared/types/bookmarks";
 import { getBookmarkLinkImageUrl } from "@karakeep/shared/utils/bookmarkUtils";
+import { getDisplayDomain } from "@karakeep/shared/utils/url";
 
 import LinkAuthor from "./LinkAuthor";
 
 export function hostname(url: string) {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
+  return getDisplayDomain(url);
 }
 
 /**

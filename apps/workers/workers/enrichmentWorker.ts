@@ -37,7 +37,7 @@ import serverConfig from "@karakeep/shared/config";
 import logger from "@karakeep/shared/logger";
 import { DequeuedJob, getQueueClient } from "@karakeep/shared/queueing";
 import type { IntegrationsConfig } from "@karakeep/shared/types/integrations";
-import { htmlToPlainText } from "@karakeep/shared/utils/htmlUtils";
+import { htmlToPlainText } from "@karakeep/shared-server/htmlToPlainText";
 
 import {
   BILIBILI_PROVIDER_ID,

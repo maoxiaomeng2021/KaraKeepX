@@ -57,7 +57,10 @@ import {
   useCreateBookmarkList,
   useEditBookmarkList,
 } from "@karakeep/shared-react/hooks/lists";
-import { parseSearchQuery } from "@karakeep/shared/searchQueryParser";
+import {
+  isArchiveOnlyQuery,
+  parseSearchQuery,
+} from "@karakeep/shared/searchQueryParser";
 import {
   ZBookmarkList,
   zNewBookmarkListSchema,
@@ -90,12 +93,18 @@ export function EditListModal({
   setOpen: userSetOpen,
   list,
   prefill,
+  onCreated,
+  manualOnly,
   children,
 }: {
   open?: boolean;
   setOpen?: (v: boolean) => void;
   list?: ZBookmarkList;
   prefill?: Partial<Omit<ZBookmarkList, "id">>;
+  /** Called after a successful create instead of navigating to the new list. */
+  onCreated?: (list: ZBookmarkList) => void;
+  /** Only allows manual lists, e.g. when the new list will hold a bookmark. */
+  manualOnly?: boolean;
   children?: React.ReactNode;
 }) {
   const { t } = useTranslation();
@@ -119,7 +128,7 @@ export function EditListModal({
       description: list?.description ?? prefill?.description ?? "",
       icon: list?.icon ?? prefill?.icon ?? "📁",
       parentId: list?.parentId ?? prefill?.parentId,
-      type: list?.type ?? prefill?.type ?? "manual",
+      type: manualOnly ? "manual" : (list?.type ?? prefill?.type ?? "manual"),
       query: list?.query ?? prefill?.query ?? undefined,
     },
   });
@@ -134,7 +143,7 @@ export function EditListModal({
       description: list?.description ?? prefill?.description ?? "",
       icon: list?.icon ?? prefill?.icon ?? "📁",
       parentId: list?.parentId ?? prefill?.parentId,
-      type: list?.type ?? prefill?.type ?? "manual",
+      type: manualOnly ? "manual" : (list?.type ?? prefill?.type ?? "manual"),
       query: list?.query ?? prefill?.query ?? undefined,
     });
     setAdvancedOpen(false);
@@ -177,14 +186,24 @@ export function EditListModal({
         description: t("toasts.lists.created"),
       });
       setOpen(false);
-      router.push(`/dashboard/lists/${resp.id}`);
+      if (onCreated) {
+        onCreated(resp);
+      } else {
+        router.push(`/dashboard/lists/${resp.id}`);
+      }
       form.reset();
     },
     onError: onMutationError,
   });
 
   const { mutate: editList, isPending: isEditing } = useEditBookmarkList({
-    onSuccess: () => {
+    onSuccess: (updated) => {
+      // The server page supplies the grid's default archive filter.
+      if (
+        isArchiveOnlyQuery(list?.query) !== isArchiveOnlyQuery(updated.query)
+      ) {
+        router.refresh();
+      }
       toast({
         description: t("toasts.lists.updated"),
       });
@@ -366,7 +385,7 @@ export function EditListModal({
                     <FormItem className="grow pb-4">
                       <FormLabel>{t("lists.list_type")}</FormLabel>
                       <Select
-                        disabled={isEdit}
+                        disabled={isEdit || manualOnly}
                         onValueChange={field.onChange}
                         value={field.value}
                       >
