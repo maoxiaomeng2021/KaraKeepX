@@ -1304,8 +1304,10 @@
     "android": "Android APK",
     "macos": "macOS",
     "all_releases": "All releases",
-    "qr_title": "Scan to download",
-    "qr_description": "Use your phone to scan and download the Android APK. No sign-in required."
+    "android_qr_title": "Scan to download Android APK",
+    "android_qr_description": "Use your phone to scan, then tap to download. No sign-in required.",
+    "macos_qr_title": "Scan for the macOS app",
+    "macos_qr_description": "Scan to open the macOS DMG download link. No sign-in required."
   },
   "lists": {
     "all_lists": "All lists",

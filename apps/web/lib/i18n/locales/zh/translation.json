@@ -1263,8 +1263,10 @@
     "android": "Android APK",
     "macos": "macOS",
     "all_releases": "查看全部版本",
-    "qr_title": "扫码下载 Android APK",
-    "qr_description": "使用手机扫码后点击即可下载，无需登录验证。"
+    "android_qr_title": "扫码下载 Android APK",
+    "android_qr_description": "使用手机扫码后点击即可下载，无需登录验证。",
+    "macos_qr_title": "扫码获取 macOS 客户端",
+    "macos_qr_description": "扫码打开 macOS DMG 下载链接，无需登录验证。"
   },
   "lists": {
     "all_lists": "所有列表",
