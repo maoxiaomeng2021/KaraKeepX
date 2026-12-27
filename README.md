@@ -1,22 +1,41 @@
 <div align="center">
-    <a href="https://github.com/karakeep-app/karakeep/actions/workflows/ci.yml">
-        <img alt="GitHub Actions Workflow Status" src="https://img.shields.io/github/actions/workflow/status/karakeep-app/karakeep/ci.yml" />
+    <a href="https://github.com/maoxiaomeng2021/KaraKeepX/releases">
+        <img alt="KaraKeepX Release" src="https://img.shields.io/github/v/release/maoxiaomeng2021/KaraKeepX" />
     </a>
-    <a href="https://github.com/karakeep-app/karakeep/releases">
-        <img alt="GitHub Release" src="https://img.shields.io/github/v/release/karakeep-app/karakeep" />
-    </a>
-    <a href="https://discord.gg/NrgeYywsFh">
-        <img alt="Discord" src="https://img.shields.io/discord/1223681308962721802?label=chat%20on%20discord" />
+    <a href="https://github.com/karakeep-app/karakeep">
+        <img alt="Based on Karakeep" src="https://img.shields.io/badge/based%20on-Karakeep-111111" />
     </a>
 </div>
 
-# <picture><source media="(prefers-color-scheme: dark)" srcset="./screenshots/logo-white.png" /><img alt="Karakeep" height="50px" src="./screenshots/logo.png" /></picture>
+# <picture><source media="(prefers-color-scheme: dark)" srcset="./screenshots/logo-karakeepx-white.png" /><img alt="KaraKeepX" height="50px" src="./screenshots/logo-karakeepx.png" /></picture>
 
-Karakeep (previously Hoarder) is a self-hostable bookmark-everything app with a touch of AI for the data hoarders out there.
+**KaraKeepX** is a customized fork of [Karakeep](https://github.com/karakeep-app/karakeep) for self-hosted bookmarking and content hoarding. It keeps Karakeep's web app, search, lists, highlights, AI tagging, and archival features, and adds a **custom parsing pipeline** that substantially improves link resolution and downstream media/content extraction.
 
-![homepage screenshot](https://github.com/karakeep-app/karakeep/blob/main/screenshots/homepage.png?raw=true)
+> KaraKeepX 是基于 Karakeep 的增强分支。它在保留原有书签、搜索、标签、摘要、归档等能力的基础上，增加了自定义链接解析流水线，强化对微信视频号、公众号、Bilibili、小红书等链接的解析、媒体暂存、视频转写和 AI 内容提取能力。
 
-## Features
+## KaraKeepX enhancements
+
+- **Custom parsing pipeline**: every saved link flows through URL normalization, provider detection, provider-specific metadata extraction, optional media staging, and LLM enrichment.
+- **Enhanced link parsing**: dedicated providers for WeChat Channels (视频号), WeChat Official Accounts (公众号), Bilibili, Xiaohongshu, plus stronger HTML/OpenGraph metadata extraction, reader image URL normalization, and richer author/cover/content fields.
+- **Media and transcription pipeline**: stage media through MinIO when configured, call VideoCaptioner RPC for ASR/subtitles/transcripts, bind the resulting assets back to the bookmark, and clean up staging objects after a successful run.
+- **Content enrichment**: reuse RPC outputs when available, fall back through transcript → summary → original metadata, and let Karakeep's own inference generate the final title, summary, and content description.
+- **Pipeline observability**: stage-level tracking with trace IDs, retry and restart recovery, paginated pipeline/task views, and online health checks for external parsing services.
+- **First-class self-hosting**: Android APK and macOS client builds are published from this repository's [Releases](https://github.com/maoxiaomeng2021/KaraKeepX/releases).
+
+## App downloads
+
+- **Android APK**: [karakeep.apk](https://github.com/maoxiaomeng2021/KaraKeepX/releases/latest/download/karakeep.apk) — Karakeep mobile app 1.17.0, built for this fork. The APK uses Expo's development signing key; uninstall the official Google Play app before installing.
+- **macOS**: [karakeep-macos.dmg](https://github.com/maoxiaomeng2021/KaraKeepX/releases/latest/download/karakeep-macos.dmg) — a lightweight native WKWebView client (Universal, macOS 13+). Configure the server URL on first launch. The app is ad-hoc signed; right-click → Open on first launch.
+- **All releases**: [KaraKeepX Releases](https://github.com/maoxiaomeng2021/KaraKeepX/releases)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/static/img/screenshots/homepage-dark.png" />
+  <img alt="KaraKeepX dashboard with saved links, tags, and lists" src="./screenshots/homepage.png" />
+</picture>
+
+## Karakeep core features
+
+Inherited from Karakeep and available in KaraKeepX:
 
 - Bookmark links, take simple notes and store images and pdfs.
 - Automatic fetching for link titles, descriptions and images.
@@ -43,7 +62,9 @@ Karakeep (previously Hoarder) is a self-hostable bookmark-everything app with a 
 - Bookmark importers from Chrome, Pocket, Linkwarden, Omnivore, Tab Session Manager.
 - Automatic sync with browser bookmarks via [floccus](https://floccus.org/).
 
-## Documentation
+## Upstream Karakeep documentation
+
+KaraKeepX keeps Karakeep's configuration and deployment model. These upstream docs apply unless a KaraKeepX-specific note says otherwise.
 
 - [Installation](https://docs.karakeep.com/Installation/docker)
 - [Configuration](https://docs.karakeep.com/configuration)
@@ -51,9 +72,9 @@ Karakeep (previously Hoarder) is a self-hostable bookmark-everything app with a 
 - [Security Considerations](https://docs.karakeep.com/security-considerations)
 - [Development](https://docs.karakeep.com/Development/setup)
 
-## Demo
+## Upstream Karakeep demo
 
-You can access the demo at [https://try.karakeep.com](https://try.karakeep.com). Login with the following creds:
+You can access the upstream Karakeep demo at [https://try.karakeep.com](https://try.karakeep.com). Login with the following creds:
 
 email:
 ```
@@ -101,9 +122,9 @@ I'm a systems engineer in my day job (and have been for the past 7 years). I did
 
 Translations live in [`apps/web/lib/i18n/locales`](apps/web/lib/i18n/locales), one `translation.json` per language, with English (`en`) as the source. To fix or improve a translation, open a pull request that edits the relevant file.
 
-## Karakeep Cloud ☁️
+## Upstream Karakeep Cloud ☁️
 
-If you're not comfortable with self-hosting, you can use our managed Karakeep cloud at [cloud.karakeep.com](https://cloud.karakeep.com). Cloud subscriptions support the development of Karakeep.
+If you're not comfortable with self-hosting, you can use the upstream managed Karakeep cloud at [cloud.karakeep.com](https://cloud.karakeep.com). Cloud subscriptions support the development of Karakeep.
 
 ## One-click Deployment 🚀
 
@@ -113,19 +134,15 @@ Want to self-host without setting up a server by hand? Hostinger has a one-click
 
 ## Support
 
-If you're enjoying using Karakeep, drop a ⭐️ on the repo!
+KaraKeepX-specific builds are published in this repository's Releases. For upstream Karakeep, drop a ⭐️ on the [Karakeep repo](https://github.com/karakeep-app/karakeep)!
 
 <a href="https://www.buymeacoffee.com/mbassem" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" style="height: 60px !important;width: 217px !important;" ></a>
 
-## Community Channels
+## Upstream community channels
 
-- Join us on [Discord](https://discord.gg/NrgeYywsFh).
-- Follow us on Twitter: [@karakeep_app](https://x.com/karakeep_app).
+- Join Karakeep on [Discord](https://discord.gg/NrgeYywsFh).
+- Follow Karakeep on Twitter: [@karakeep_app](https://x.com/karakeep_app).
 
 ## License
 
-Karakeep is licensed under [AGPL-3.0](https://github.com/karakeep-app/karakeep/blob/main/LICENSE) and owned by [Localhost Labs Ltd](https://localhostlabs.co.uk).
-
-## Star History
-
-[![Star History Chart](https://api.star-history.com/svg?repos=karakeep-app/karakeep&type=Date)](https://star-history.com/#karakeep-app/karakeep&Date)
+KaraKeepX is a fork of [Karakeep](https://github.com/karakeep-app/karakeep) and is licensed under [AGPL-3.0](https://github.com/karakeep-app/karakeep/blob/main/LICENSE). Karakeep is owned by [Localhost Labs Ltd](https://localhostlabs.co.uk).

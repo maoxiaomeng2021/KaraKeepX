@@ -1,9 +1,9 @@
-import KarakeepFull from "@/public/icons/karakeep-full.svg";
+import KaraKeepXFull from "@/public/icons/karakeepx-full.svg";
 
 export default function KarakeepLogo({ height }: { height: number }) {
   return (
     <span className="flex items-center">
-      <KarakeepFull height={height} className={`fill-foreground`} />
+      <KaraKeepXFull height={height} className={`fill-foreground`} />
     </span>
   );
 }
