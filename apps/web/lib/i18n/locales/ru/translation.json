@@ -341,7 +341,7 @@
       }
     },
     "import": {
-      "import_bookmarks_from_karakeep_export": "Импортировать закладки из экспорта Karakeep",
+      "import_bookmarks_from_karakeep_export": "Импортировать закладки из экспорта KaraKeepX",
       "import_export": "Импорт / экспорт",
       "page_description": "Перенесите закладки из других сервисов или сохраните копию своих.",
       "import_export_bookmarks": "Импорт / экспорт закладок",
@@ -351,7 +351,7 @@
       "imported_bookmarks": "Импортировано закладок",
       "export_title": "Экспорт",
       "export_format": "Формат",
-      "export_format_json": "JSON (формат Karakeep)",
+      "export_format_json": "JSON (формат KaraKeepX)",
       "export_format_netscape": "HTML (формат Netscape)",
       "export_action": "Экспортировать закладки",
       "import_title": "Импорт",
@@ -1616,7 +1616,7 @@
     "is_from_source": "Источник:",
     "is_not_from_source": "Источника нет",
     "mode_label": "Режим поиска",
-    "mode_label_description": "Выберите, как Karakeep находит подходящие закладки.",
+    "mode_label_description": "Выберите, как KaraKeepX находит подходящие закладки.",
     "mode_keyword": "Ключевые слова",
     "mode_keyword_description": "Поиск точных совпадений слов в заголовках, контенте, URL-адресах и заметках. Почти мгновенно.",
     "mode_hybrid": "Гибридный",
@@ -1721,7 +1721,7 @@
     "loading": "Собираем ваш год…",
     "failed_to_load": "Не удалось загрузить ваш {{year}} Wrapped. Попробуйте ещё раз чуть позже.",
     "retry": "Повторить",
-    "footer": "Сделано с помощью Karakeep",
+    "footer": "Сделано с помощью KaraKeepX",
     "cover": {
       "title": "Ваш год в закладках.",
       "hint": "Нажмите, чтобы листать."
@@ -1800,7 +1800,7 @@
     },
     "share": "Поделиться карточкой",
     "download": "Сохранить карточку как изображение",
-    "share_text": "Мой {{year}} в Karakeep",
+    "share_text": "Мой {{year}} в KaraKeepX",
     "close": "Закрыть",
     "previous": "Предыдущая карточка",
     "next": "Следующая карточка",
@@ -1831,7 +1831,7 @@
   },
   "problem_report": {
     "title": "Сообщить о проблеме",
-    "description": "Расскажите, что пошло не так. Ваше сообщение будет отправлено по электронной почте администратору этого экземпляра Karakeep.",
+    "description": "Расскажите, что пошло не так. Ваше сообщение будет отправлено по электронной почте администратору этого экземпляра KaraKeepX.",
     "category": "Какого рода проблема?",
     "categories": {
       "bug": "Что-то не работает",

@@ -200,7 +200,7 @@
       "imported_bookmarks": "Geïmporteerde bladwijzers",
       "export_title": "Exporteren",
       "export_format": "Formaat",
-      "export_format_json": "JSON (Karakeep-formaat)",
+      "export_format_json": "JSON (KaraKeepX-formaat)",
       "export_format_netscape": "HTML (Netscape-formaat)",
       "export_action": "Bladwijzers exporteren",
       "import_title": "Importeren",
@@ -220,7 +220,7 @@
       "import_bookmarks_from_matter_export": "Bladwijzers importeren uit Matter-export",
       "import_bookmarks_from_omnivore_export": "Bladwijzers importeren uit Omnivore-export",
       "import_bookmarks_from_linkwarden_export": "Bladwijzers importeren uit Linkwarden-export",
-      "import_bookmarks_from_karakeep_export": "Bladwijzers importeren uit Karakeep-export",
+      "import_bookmarks_from_karakeep_export": "Bladwijzers importeren uit KaraKeepX-export",
       "export_links_and_notes": "JSON bevat links, tekstnotities, titels, tags en lijsten. HTML bevat alleen links, titels en tags.",
       "import_bookmarks_from_tab_session_manager_export": "Bladwijzers importeren uit Tab Session Manager",
       "import_bookmarks_from_mymind_export": "Bladwijzers importeren uit mymind-export",
@@ -1502,7 +1502,7 @@
     "is_from_source": "Bron is",
     "is_not_from_source": "Bron is niet",
     "mode_label": "Zoekmodus",
-    "mode_label_description": "Kies hoe Karakeep naar overeenkomende bladwijzers zoekt.",
+    "mode_label_description": "Kies hoe KaraKeepX naar overeenkomende bladwijzers zoekt.",
     "mode_keyword": "Trefwoord",
     "mode_keyword_description": "Zoek op exacte woorden in titels, inhoud, URL's en notities. Vrijwel onmiddellijk.",
     "mode_hybrid": "Hybride",
@@ -1681,7 +1681,7 @@
     "loading": "Je jaar wordt verzameld…",
     "failed_to_load": "Je {{year}} Overzicht kon niet worden geladen. Probeer het zo opnieuw.",
     "retry": "Opnieuw proberen",
-    "footer": "Gemaakt met Karakeep",
+    "footer": "Gemaakt met KaraKeepX",
     "cover": {
       "title": "Jouw jaar, bewaard.",
       "hint": "Tik om erdoorheen te bladeren."
@@ -1748,7 +1748,7 @@
     },
     "share": "Deze kaart delen",
     "download": "Deze kaart als afbeelding opslaan",
-    "share_text": "Mijn {{year}} in Karakeep",
+    "share_text": "Mijn {{year}} in KaraKeepX",
     "close": "Sluiten",
     "previous": "Vorige kaart",
     "next": "Volgende kaart",
@@ -1779,7 +1779,7 @@
   },
   "problem_report": {
     "title": "Een probleem melden",
-    "description": "Vertel ons wat er misging. Je melding wordt gemaild naar de beheerder van deze Karakeep-instantie.",
+    "description": "Vertel ons wat er misging. Je melding wordt gemaild naar de beheerder van deze KaraKeepX-instantie.",
     "category": "Wat voor probleem is het?",
     "categories": {
       "bug": "Iets werkt niet",

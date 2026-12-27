@@ -1,56 +1,41 @@
 "use client";
 
 import { AdminCard } from "@/components/admin/AdminCard";
+import {
+  APP_BRANCH,
+  APP_BRANCH_URL,
+  APP_RELEASES_PAGE,
+} from "@/lib/appRelease";
 import { useClientConfig } from "@/lib/clientConfig";
 import { useTranslation } from "@/lib/i18n/client";
 import { useQuery } from "@tanstack/react-query";
 
 import { useTRPC } from "@karakeep/shared-react/trpc";
 
-const REPO_LATEST_RELEASE_API =
-  "https://api.github.com/repos/karakeep-app/karakeep/releases/latest";
-const REPO_RELEASE_PAGE = "https://github.com/karakeep-app/karakeep/releases";
-
-function useLatestRelease() {
-  const { data } = useQuery({
-    queryKey: ["latest-release"],
-    queryFn: async () => {
-      const res = await fetch(REPO_LATEST_RELEASE_API);
-      if (!res.ok) {
-        return undefined;
-      }
-      const data = (await res.json()) as { name: string };
-      return data.name;
-    },
-    staleTime: 60 * 60 * 1000,
-    enabled: !useClientConfig().disableNewReleaseCheck,
-  });
-  return data;
-}
-
 function ReleaseInfo() {
   const currentRelease = useClientConfig().serverVersion ?? "NA";
-  const latestRelease = useLatestRelease();
 
-  let newRelease;
-  if (latestRelease && currentRelease != latestRelease) {
-    newRelease = (
-      // oxlint-disable-next-line no-html-link-for-pages
-      <a
-        href={REPO_RELEASE_PAGE}
-        target="_blank"
-        className="text-blue-500"
-        rel="noreferrer"
-        title="Update available"
-      >
-        ({latestRelease}⬆️)
-      </a>
-    );
-  }
   return (
-    <div className="text-nowrap">
+    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
       <span className="text-3xl font-semibold">{currentRelease}</span>
-      <span className="ml-1 text-sm">{newRelease}</span>
+      <a
+        href={APP_BRANCH_URL}
+        target="_blank"
+        className="text-sm text-blue-500"
+        rel="noreferrer"
+        title={`View ${APP_BRANCH} on GitHub`}
+      >
+        {APP_BRANCH}
+      </a>
+      <a
+        href={APP_RELEASES_PAGE}
+        target="_blank"
+        className="text-sm text-blue-500"
+        rel="noreferrer"
+        title="View KaraKeepX releases"
+      >
+        Releases
+      </a>
     </div>
   );
 }

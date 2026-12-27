@@ -390,11 +390,11 @@
     "import": {
       "import_export_bookmarks": "ブックマークのインポート / エクスポート",
       "import_bookmarks_from_html_file": "HTML ファイルからブックマークをインポート",
-      "import_bookmarks_from_karakeep_export": "Karakeepのエクスポートからブックマークをインポート",
+      "import_bookmarks_from_karakeep_export": "KaraKeepXのエクスポートからブックマークをインポート",
       "imported_bookmarks": "インポートされたブックマーク",
       "export_title": "エクスポート",
       "export_format": "形式",
-      "export_format_json": "JSON（Karakeep 形式）",
+      "export_format_json": "JSON（KaraKeepX 形式）",
       "export_format_netscape": "HTML（Netscape 形式）",
       "export_action": "ブックマークをエクスポート",
       "import_title": "インポート",
@@ -1329,7 +1329,7 @@
     "is_from_source": "ソースは",
     "is_not_from_source": "ソースではない",
     "mode_label": "検索モード",
-    "mode_label_description": "Karakeepが一致するブックマークを見つける方法を選択します。",
+    "mode_label_description": "KaraKeepXが一致するブックマークを見つける方法を選択します。",
     "mode_keyword": "キーワード",
     "mode_keyword_description": "タイトル、内容、URL、メモ内の正確な語句と一致させます。ほぼ瞬時に実行されます。",
     "mode_hybrid": "ハイブリッド",
@@ -1664,7 +1664,7 @@
     "loading": "あなたの一年をまとめています…",
     "failed_to_load": "{{year}}年の振り返りを読み込めませんでした。しばらくしてからもう一度お試しください。",
     "retry": "もう一度試す",
-    "footer": "Karakeep製",
+    "footer": "KaraKeepX製",
     "cover": {
       "title": "保存された、あなたの一年。",
       "hint": "タップしてめくってください。"
@@ -1725,7 +1725,7 @@
     },
     "share": "このカードを共有",
     "download": "このカードを画像として保存",
-    "share_text": "Karakeep で振り返る私の {{year}} 年",
+    "share_text": "KaraKeepX で振り返る私の {{year}} 年",
     "close": "閉じる",
     "previous": "前のカード",
     "next": "次のカード",
@@ -1756,7 +1756,7 @@
   },
   "problem_report": {
     "title": "問題を報告",
-    "description": "何が起きたのかお知らせください。報告はこの Karakeep インスタンスの管理者にメールで送信されます。",
+    "description": "何が起きたのかお知らせください。報告はこの KaraKeepX インスタンスの管理者にメールで送信されます。",
     "category": "どのような問題ですか？",
     "categories": {
       "bug": "正しく動作しない",

@@ -35,7 +35,7 @@ export default function CheckEmailPage() {
     },
     onSuccess: () => {
       setMessage(
-        "A new verification email has been sent to your email address.",
+        "A new KaraKeepX verification email has been sent to your email address.",
       );
     },
     onError: (error) => {
@@ -83,7 +83,7 @@ export default function CheckEmailPage() {
             Check your email
           </CardTitle>
           <CardDescription>
-            We&apos;ve sent a verification link to your email address
+            We&apos;ve sent a KaraKeepX verification link to your email address
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -93,12 +93,12 @@ export default function CheckEmailPage() {
 
           <div className="space-y-2 text-center">
             <p className="text-sm text-muted-foreground">
-              We&apos;ve sent a verification email to:
+              We&apos;ve sent a KaraKeepX verification email to:
             </p>
             <p className="font-medium text-foreground">{email}</p>
             <p className="text-sm text-muted-foreground">
-              Click the link in the email to verify your account and complete
-              your registration.
+              Click the link in the email to verify your KaraKeepX account and
+              complete your registration.
             </p>
           </div>
 

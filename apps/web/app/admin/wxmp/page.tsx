@@ -6,7 +6,7 @@ export async function generateMetadata(): Promise<Metadata> {
   // oxlint-disable-next-line rules-of-hooks
   const { t } = await useTranslation();
   return {
-    title: `${t("admin.wxmp_service.title")} | Karakeep`,
+    title: `${t("admin.wxmp_service.title")} | KaraKeepX`,
   };
 }
 

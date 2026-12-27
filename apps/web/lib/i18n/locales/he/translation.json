@@ -462,7 +462,7 @@
       "import_bookmarks_from_matter_export": "ייבוא סימניות מייצוא של Matter",
       "import_bookmarks_from_omnivore_export": "ייבוא סימניות מייצוא של Omnivore",
       "import_bookmarks_from_linkwarden_export": "ייבוא סימניות מייצוא של Linkwarden",
-      "import_bookmarks_from_karakeep_export": "ייבוא סימניות מייצוא של Karakeep",
+      "import_bookmarks_from_karakeep_export": "ייבוא סימניות מייצוא של KaraKeepX",
       "import_bookmarks_from_tab_session_manager_export": "ייבוא סימניות מ-Tab Session Manager",
       "import_bookmarks_from_mymind_export": "ייבוא סימניות מייצוא של mymind",
       "import_bookmarks_from_instapaper_export": "ייבוא סימניות מייצוא של Instapaper",
@@ -472,7 +472,7 @@
       "imported_bookmarks": "סימניות שיובאו",
       "export_title": "ייצוא",
       "export_format": "פורמט",
-      "export_format_json": "JSON (פורמט Karakeep)",
+      "export_format_json": "JSON (פורמט KaraKeepX)",
       "export_format_netscape": "HTML (פורמט Netscape)",
       "export_action": "ייצוא סימניות",
       "import_title": "ייבוא",
@@ -1385,7 +1385,7 @@
     "feeds": "פידים",
     "no_suggestions": "אין הצעות",
     "mode_label": "מצב חיפוש",
-    "mode_label_description": "בחרו כיצד Karakeep מוצא סימניות תואמות.",
+    "mode_label_description": "בחרו כיצד KaraKeepX מוצא סימניות תואמות.",
     "mode_keyword": "מילת מפתח",
     "mode_keyword_description": "התאמת מילים מדויקות בכותרות, תכנים, כתובות URL והערות. כמעט מיידי.",
     "mode_hybrid": "היברידי",
@@ -1701,7 +1701,7 @@
     "loading": "אוספים את השנה שלך…",
     "failed_to_load": "לא ניתן לטעון את סיכום שנת {{year}} שלך. כדאי לנסות שוב בעוד רגע.",
     "retry": "ניסיון חוזר",
-    "footer": "נעשה באמצעות Karakeep",
+    "footer": "נעשה באמצעות KaraKeepX",
     "cover": {
       "title": "השנה שלך, שמורה.",
       "hint": "אפשר להקיש כדי לדפדף."
@@ -1774,7 +1774,7 @@
     },
     "share": "שיתוף הכרטיס",
     "download": "שמירת הכרטיס כתמונה",
-    "share_text": "שנת {{year}} שלי ב-Karakeep",
+    "share_text": "שנת {{year}} שלי ב-KaraKeepX",
     "close": "סגירה",
     "previous": "הכרטיס הקודם",
     "next": "הכרטיס הבא",
@@ -1805,7 +1805,7 @@
   },
   "problem_report": {
     "title": "דיווח על בעיה",
-    "description": "ספר לנו מה השתבש. הדיווח שלך יישלח באימייל למנהל המערכת של מופע Karakeep זה.",
+    "description": "ספר לנו מה השתבש. הדיווח שלך יישלח באימייל למנהל המערכת של מופע KaraKeepX זה.",
     "category": "איזה סוג בעיה זו?",
     "categories": {
       "bug": "משהו לא עובד",

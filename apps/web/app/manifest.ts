@@ -2,10 +2,10 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Karakeep",
-    short_name: "Karakeep",
+    name: "KaraKeepX",
+    short_name: "KaraKeepX",
     description:
-      "The Bookmark Everything app. Hoard links, notes, and images and they will get automatically tagged with AI.",
+      "KaraKeepX is a self-hosted bookmark-everything app with a custom link parsing pipeline, AI tagging, full-text search, and content extraction.",
     background_color: "#ffffff",
     theme_color: "#ffffff",
     start_url: "/",
@@ -47,14 +47,14 @@ export default function manifest(): MetadataRoute.Manifest {
         sizes: "3840x2307",
         type: "image/png",
         form_factor: "wide",
-        label: "Karakeep desktop bookmark library",
+        label: "KaraKeepX desktop bookmark library",
       },
       {
         src: "/screenshots/mobile.png",
         sizes: "692x1498",
         type: "image/png",
         form_factor: "narrow",
-        label: "Karakeep mobile bookmark library",
+        label: "KaraKeepX mobile bookmark library",
       },
     ],
   };

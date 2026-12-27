@@ -21,10 +21,10 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Karakeep",
-  applicationName: "Karakeep",
+  title: "KaraKeepX",
+  applicationName: "KaraKeepX",
   description:
-    "The Bookmark Everything app. Hoard links, notes, and images and they will get automatically tagged with AI.",
+    "KaraKeepX is a self-hosted bookmark-everything app with a custom link parsing pipeline, AI tagging, full-text search, and content extraction.",
   icons: {
     // No media queries: crawlers (e.g. Google's favicon fetcher) skip icons
     // that are conditional on one. favicon.svg adapts to dark mode itself.
@@ -36,7 +36,7 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    title: "Karakeep",
+    title: "KaraKeepX",
   },
   formatDetection: {
     telephone: false,

@@ -113,7 +113,7 @@
       "imported_bookmarks": "Dấu trang đã nhập",
       "export_title": "Xuất",
       "export_format": "Định dạng",
-      "export_format_json": "JSON (định dạng Karakeep)",
+      "export_format_json": "JSON (định dạng KaraKeepX)",
       "export_format_netscape": "HTML (định dạng Netscape)",
       "export_action": "Xuất dấu trang",
       "import_title": "Nhập",
@@ -136,7 +136,7 @@
       "import_bookmarks_from_pocket_export": "Nhập dấu trang từ bản xuất Pocket",
       "import_bookmarks_from_matter_export": "Nhập dấu trang từ bản xuất Matter",
       "import_bookmarks_from_omnivore_export": "Nhập dấu trang từ bản xuất Omnivore",
-      "import_bookmarks_from_karakeep_export": "Nhập dấu trang từ bản xuất Karakeep",
+      "import_bookmarks_from_karakeep_export": "Nhập dấu trang từ bản xuất KaraKeepX",
       "import_bookmarks_from_tab_session_manager_export": "Nhập dấu trang từ Tab Session Manager",
       "import_bookmarks_from_mymind_export": "Nhập dấu trang từ bản xuất mymind",
       "import_bookmarks_from_instapaper_export": "Nhập dấu trang từ bản xuất Instapaper",
@@ -1301,7 +1301,7 @@
     "is_from_source": "Nguồn là",
     "is_not_from_source": "Nguồn không phải là",
     "mode_label": "Chế độ tìm kiếm",
-    "mode_label_description": "Chọn cách Karakeep tìm kiếm các dấu trang phù hợp.",
+    "mode_label_description": "Chọn cách KaraKeepX tìm kiếm các dấu trang phù hợp.",
     "mode_keyword": "Từ khóa",
     "mode_keyword_description": "Khớp chính xác các từ trong tiêu đề, nội dung, URL và ghi chú. Gần như tức thì.",
     "mode_hybrid": "Hỗn hợp",
@@ -1659,7 +1659,7 @@
   },
   "wrapped": {
     "sidebar_link": "Tổng Kết Năm {{year}}",
-    "footer": "Được tạo bằng Karakeep",
+    "footer": "Được tạo bằng KaraKeepX",
     "cover": {
       "title": "Một năm của bạn, đã được lưu lại.",
       "hint": "Chạm để lật qua từng thẻ."
@@ -1720,7 +1720,7 @@
     },
     "share": "Chia sẻ thẻ này",
     "download": "Lưu thẻ này dưới dạng ảnh",
-    "share_text": "Năm {{year}} của tôi trên Karakeep",
+    "share_text": "Năm {{year}} của tôi trên KaraKeepX",
     "close": "Đóng",
     "previous": "Thẻ trước",
     "next": "Thẻ tiếp theo",
@@ -1756,7 +1756,7 @@
   },
   "problem_report": {
     "title": "Báo cáo sự cố",
-    "description": "Hãy cho chúng tôi biết điều gì đã xảy ra. Báo cáo của bạn sẽ được gửi qua email tới quản trị viên của phiên bản Karakeep này.",
+    "description": "Hãy cho chúng tôi biết điều gì đã xảy ra. Báo cáo của bạn sẽ được gửi qua email tới quản trị viên của phiên bản KaraKeepX này.",
     "category": "Đây là loại sự cố gì?",
     "categories": {
       "bug": "Có gì đó không hoạt động",

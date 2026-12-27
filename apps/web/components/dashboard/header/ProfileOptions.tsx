@@ -13,6 +13,11 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useSession } from "@/lib/auth/client";
+import {
+  APP_HELP_URL,
+  APP_RELEASES_PAGE,
+  APP_REPO_URL,
+} from "@/lib/appRelease";
 import { useClientConfig } from "@/lib/clientConfig";
 import { useTranslation } from "@/lib/i18n/client";
 import { useInBookmarkGridStore } from "@/lib/store/useInBookmarkGridStore";
@@ -22,6 +27,7 @@ import { cn } from "@/lib/utils";
 import {
   BookOpen,
   Bug,
+  Github,
   Keyboard,
   Laptop,
   LogOut,
@@ -32,7 +38,6 @@ import {
   Shield,
   Sun,
   SunMoon,
-  Twitter,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 
@@ -187,33 +192,21 @@ export default function SidebarProfileOptions() {
           )}
           <Separator className="my-2" />
           <DropdownMenuItem asChild>
-            <a
-              href="https://karakeep.com/apps"
-              target="_blank"
-              rel="noreferrer"
-            >
+            <a href={APP_RELEASES_PAGE} target="_blank" rel="noreferrer">
               <Puzzle className="size-4" />
               {t("options.apps_extensions")}
             </a>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
-            <a
-              href="https://docs.karakeep.com/help"
-              target="_blank"
-              rel="noreferrer"
-            >
+            <a href={APP_HELP_URL} target="_blank" rel="noreferrer">
               <BookOpen className="size-4" />
               {t("options.help")}
             </a>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
-            <a
-              href="https://x.com/karakeep_app"
-              target="_blank"
-              rel="noreferrer"
-            >
-              <Twitter className="size-4" />
-              {t("options.follow_us_on_x")}
+            <a href={APP_REPO_URL} target="_blank" rel="noreferrer">
+              <Github className="size-4" />
+              GitHub
             </a>
           </DropdownMenuItem>
           {clientConfig.problemReports.enabled && (

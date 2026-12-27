@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/popover";
 import { useClientConfig } from "@/lib/clientConfig";
 import { useDoBookmarkSearch } from "@/lib/hooks/bookmark-search";
+import { APP_SEARCH_HELP_URL } from "@/lib/appRelease";
 import { useTranslation } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
@@ -240,7 +241,7 @@ const SearchInput = React.forwardRef<
             empty link that only shows up as a dark square on hover */}
         {parsedValue.result !== "invalid" && (
           <Link
-            href="https://docs.karakeep.com/help/search-query-language"
+            href={APP_SEARCH_HELP_URL}
             target="_blank"
             className="flex size-7 shrink-0 items-center justify-center rounded-md stroke-foreground transition-colors hover:bg-background/80"
           >

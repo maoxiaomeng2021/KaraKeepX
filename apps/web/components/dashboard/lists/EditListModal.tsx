@@ -46,6 +46,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "@/components/ui/sonner";
+import { APP_SEARCH_HELP_URL } from "@/lib/appRelease";
 import { useTranslation } from "@/lib/i18n/client";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronRight, X } from "lucide-react";
@@ -471,7 +472,7 @@ export function EditListModal({
                         <FormDescription>
                           {t("lists.smart_list_help")}{" "}
                           <Link
-                            href="https://docs.karakeep.com/help/search-query-language"
+                            href={APP_SEARCH_HELP_URL}
                             className="underline underline-offset-4 hover:text-foreground"
                             target="_blank"
                           >

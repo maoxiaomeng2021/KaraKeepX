@@ -325,7 +325,7 @@
       "imported_bookmarks": "Importerade bokmärken",
       "export_title": "Exportera",
       "export_format": "Format",
-      "export_format_json": "JSON (Karakeep-format)",
+      "export_format_json": "JSON (KaraKeepX-format)",
       "export_format_netscape": "HTML (Netscape-format)",
       "export_action": "Exportera bokmärken",
       "import_title": "Importera",
@@ -339,7 +339,7 @@
       "invalid_file_help": "Se importguiden",
       "quota_exceeded": "Importkvoten har överskridits",
       "progress": "{{done}} av {{total}} bokmärken bearbetade",
-      "import_bookmarks_from_karakeep_export": "Importera bokmärken från Karakeep-export",
+      "import_bookmarks_from_karakeep_export": "Importera bokmärken från KaraKeepX-export",
       "import_bookmarks_from_html_file": "Importera bokmärken från HTML-fil",
       "import_bookmarks_from_pocket_export": "Importera bokmärken från Pocket-export",
       "import_bookmarks_from_matter_export": "Importera bokmärken från Matter-export",
@@ -1596,7 +1596,7 @@
     "is_from_source": "Källa är",
     "is_not_from_source": "Källa är inte",
     "mode_label": "Sökläge",
-    "mode_label_description": "Välj hur Karakeep hittar matchande bokmärken.",
+    "mode_label_description": "Välj hur KaraKeepX hittar matchande bokmärken.",
     "mode_keyword": "Nyckelord",
     "mode_keyword_description": "Matcha exakta ord i titlar, innehåll, webbadresser och anteckningar. Nästan omedelbart.",
     "mode_hybrid": "Hybrid",
@@ -1681,7 +1681,7 @@
     "loading": "Samlar ihop ditt år…",
     "failed_to_load": "Det gick inte att läsa in din sammanfattning för {{year}}. Försök igen om en stund.",
     "retry": "Försök igen",
-    "footer": "Gjord med Karakeep",
+    "footer": "Gjord med KaraKeepX",
     "cover": {
       "title": "Ditt år, sparat.",
       "hint": "Tryck för att bläddra igenom."
@@ -1748,7 +1748,7 @@
     },
     "share": "Dela det här kortet",
     "download": "Spara det här kortet som bild",
-    "share_text": "Mitt {{year}} i Karakeep",
+    "share_text": "Mitt {{year}} i KaraKeepX",
     "close": "Stäng",
     "previous": "Föregående kort",
     "next": "Nästa kort",
@@ -1779,7 +1779,7 @@
   },
   "problem_report": {
     "title": "Rapportera ett problem",
-    "description": "Berätta vad som gick fel. Din rapport skickas via e-post till administratören för den här Karakeep-instansen.",
+    "description": "Berätta vad som gick fel. Din rapport skickas via e-post till administratören för den här KaraKeepX-instansen.",
     "category": "Vilken typ av problem är det?",
     "categories": {
       "bug": "Något fungerar inte",

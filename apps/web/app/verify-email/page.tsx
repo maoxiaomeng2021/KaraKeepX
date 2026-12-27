@@ -44,7 +44,7 @@ export default function VerifyEmailPage() {
       setStatus("success");
       if (isMobileAppRedirect(redirectUrl)) {
         setMessage(
-          "Your email has been successfully verified! Redirecting to the app...",
+          "Your KaraKeepX email has been successfully verified! Redirecting to the app...",
         );
         // Redirect to mobile app after a brief delay
         setTimeout(() => {
@@ -52,7 +52,7 @@ export default function VerifyEmailPage() {
         }, 1500);
       } else {
         setMessage(
-          "Your email has been successfully verified! You can now sign in.",
+          "Your KaraKeepX email has been successfully verified! You can now sign in.",
         );
       }
     },
@@ -74,7 +74,7 @@ export default function VerifyEmailPage() {
     },
     onSuccess: () => {
       setMessage(
-        "A new verification email has been sent to your email address.",
+        "A new KaraKeepX verification email has been sent to your email address.",
       );
     },
     onError: (error) => {
@@ -114,12 +114,13 @@ export default function VerifyEmailPage() {
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
           <CardTitle className="text-xl font-semibold">
-            Email verification
+            KaraKeepX email verification
           </CardTitle>
           <CardDescription>
-            {status === "loading" && "Verifying your email address..."}
-            {status === "success" && "Email verified successfully!"}
-            {status === "error" && "Verification failed"}
+            {status === "loading" &&
+              "Verifying your KaraKeepX email address..."}
+            {status === "success" && "KaraKeepX email verified successfully!"}
+            {status === "error" && "KaraKeepX verification failed"}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
