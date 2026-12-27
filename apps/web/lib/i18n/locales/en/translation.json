@@ -1299,6 +1299,12 @@
     "follow_us_on_x": "Follow us on X",
     "report_a_problem": "Report a problem"
   },
+  "app_download": {
+    "title": "Download app",
+    "android": "Android APK",
+    "macos": "macOS",
+    "all_releases": "All releases"
+  },
   "lists": {
     "all_lists": "All lists",
     "favourites": "Favourites",

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import GlobalActions from "@/components/dashboard/GlobalActions";
+import AppDownloadButton from "@/components/dashboard/header/AppDownloadButton";
 import ProfileOptions from "@/components/dashboard/header/ProfileOptions";
 import { SearchInput } from "@/components/dashboard/search/SearchInput";
 import KarakeepLogo from "@/components/KarakeepIcon";
@@ -14,10 +15,11 @@ export default async function Header() {
 
   return (
     <header className="sticky left-0 right-0 top-0 z-50 flex h-16 w-full items-center justify-between overflow-x-auto overflow-y-hidden bg-background p-4">
-      <div className="hidden items-center sm:flex">
-        <Link href={"/dashboard/bookmarks"} className="w-56 xl:w-[17rem]">
+      <div className="hidden w-56 items-center gap-1 sm:flex xl:w-[17rem]">
+        <Link href={"/dashboard/bookmarks"} className="shrink-0">
           <KarakeepLogo height={38} />
         </Link>
+        <AppDownloadButton />
       </div>
       <div className="flex flex-1 gap-2">
         <SearchInput className="rounded-md bg-muted" />

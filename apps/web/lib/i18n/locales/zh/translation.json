@@ -1258,6 +1258,12 @@
     "follow_us_on_x": "在 X 上关注我们",
     "report_a_problem": "报告问题"
   },
+  "app_download": {
+    "title": "下载 App",
+    "android": "Android APK",
+    "macos": "macOS",
+    "all_releases": "查看全部版本"
+  },
   "lists": {
     "all_lists": "所有列表",
     "favourites": "收藏",
