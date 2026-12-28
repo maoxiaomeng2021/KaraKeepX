@@ -118,6 +118,7 @@ export function selectLatestAppUpdate(
   releases: AppRelease[],
   currentVersion: string,
   installedBuiltAt?: string | null,
+  installedReleaseTag?: string | null,
 ): AppUpdateCheckResult {
   const candidates = releases
     .filter((release) => !release.draft && !release.prerelease)
@@ -158,12 +159,19 @@ export function selectLatestAppUpdate(
 
   const versionComparison = compareAppVersions(latest.version, currentVersion);
   const latestReleaseAt = releaseUpdatedAt(latest.release, latest.asset);
+  // A build always knows which release tag it came from. That prevents the
+  // newest same-version APK from treating its own just-uploaded release as an
+  // update (the asset timestamp is always a little later than build time).
+  const sameBuildAsLatest =
+    !!installedReleaseTag && latest.release.tag_name === installedReleaseTag;
   // Version bumps are optional for now: a newly published build with the same
   // version still counts as an update when it was released after this build.
   const sameVersionNewerBuild =
     versionComparison === 0 &&
+    !sameBuildAsLatest &&
     isTimestampNewer(latestReleaseAt, installedBuiltAt);
   if (
+    sameBuildAsLatest ||
     versionComparison < 0 ||
     (versionComparison === 0 && !sameVersionNewerBuild)
   ) {
@@ -193,6 +201,7 @@ export function selectLatestAppUpdate(
 export async function fetchLatestAppUpdate(
   currentVersion: string,
   installedBuiltAt?: string | null,
+  installedReleaseTag?: string | null,
   signal?: AbortSignal,
 ): Promise<AppUpdateCheckResult> {
   const response = await fetch(APP_UPDATE_RELEASES_API, {
@@ -212,5 +221,6 @@ export async function fetchLatestAppUpdate(
     releases as AppRelease[],
     currentVersion,
     installedBuiltAt,
+    installedReleaseTag,
   );
 }

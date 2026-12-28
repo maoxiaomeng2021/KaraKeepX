@@ -154,6 +154,32 @@ describe("selectLatestAppUpdate", () => {
     expect(current.status).toBe("up_to_date");
   });
 
+  it("does not flag a build's own release as an update", () => {
+    const result = selectLatestAppUpdate(
+      [
+        release("mobile/v1.17.0-2", {
+          updated_at: "2026-12-28T03:00:00Z",
+        }),
+      ],
+      "1.17.0",
+      "2026-12-28T01:00:00Z",
+      "mobile/v1.17.0-2",
+    );
+    expect(result.status).toBe("up_to_date");
+
+    const newerTag = selectLatestAppUpdate(
+      [
+        release("mobile/v1.17.0-3", {
+          updated_at: "2026-12-28T05:00:00Z",
+        }),
+      ],
+      "1.17.0",
+      "2026-12-28T01:00:00Z",
+      "mobile/v1.17.0-2",
+    );
+    expect(newerTag.status).toBe("update_available");
+  });
+
   it("picks the newest asset when several releases share a version", () => {
     const result = selectLatestAppUpdate(
       [
