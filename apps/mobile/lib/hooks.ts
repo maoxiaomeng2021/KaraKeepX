@@ -18,6 +18,43 @@ export function useAssetUrl(assetId: string): AssetSource {
   };
 }
 
+interface SignedAssetUrlResponse {
+  assetId: string;
+  signedUrl: string;
+  expiresAt: string;
+}
+
+/**
+ * Returns a short-lived public URL for an asset. WebViews/HTML5 media players
+ * cannot attach the mobile API headers to subresource requests, so media
+ * previews use the server's signed public asset URL instead.
+ */
+export function useSignedAssetUrl(assetId: string | null | undefined) {
+  const { settings } = useAppSettings();
+  return useQuery({
+    queryKey: ["signedAssetUrl", settings.address, assetId],
+    queryFn: async () => {
+      const response = await fetch(
+        `${settings.address.replace(/\/+$/, "")}/api/v1/assets/${assetId}/signed-url`,
+        {
+          headers: buildApiHeaders(settings.apiKey, settings.customHeaders),
+        },
+      );
+      if (!response.ok) {
+        throw new Error(`Failed to sign asset URL: HTTP ${response.status}`);
+      }
+      const data = (await response.json()) as SignedAssetUrlResponse;
+      if (!data.signedUrl) {
+        throw new Error("Asset signed URL missing");
+      }
+      return data.signedUrl;
+    },
+    enabled: Boolean(settings.address && assetId),
+    staleTime: 30 * 60 * 1000,
+    retry: false,
+  });
+}
+
 export function useServerVersion() {
   const { settings } = useAppSettings();
 

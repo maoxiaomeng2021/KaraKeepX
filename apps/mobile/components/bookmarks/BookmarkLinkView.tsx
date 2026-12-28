@@ -7,6 +7,11 @@ import {
   BookmarkLinkReaderPreview,
   BookmarkLinkScreenshotPreview,
 } from "@/components/bookmarks/BookmarkLinkPreview";
+import {
+  BookmarkAttachmentPreview,
+  BookmarkVideoPreview,
+} from "@/components/bookmarks/BookmarkMediaPreview";
+import { parseAttachmentPreviewViewId } from "@/lib/linkViews";
 
 import { BookmarkTypes, ZBookmark } from "@karakeep/shared/types/bookmarks";
 import { isBookmarkStillCrawling } from "@karakeep/shared/utils/bookmarkUtils";
@@ -34,6 +39,13 @@ export default function BookmarkLinkView({
     return <BookmarkContentLoading />;
   }
 
+  const attachmentId = parseAttachmentPreviewViewId(bookmarkPreviewType);
+  if (attachmentId) {
+    return (
+      <BookmarkAttachmentPreview bookmark={bookmark} assetId={attachmentId} />
+    );
+  }
+
   switch (bookmarkPreviewType) {
     case "overview":
       return (
@@ -57,5 +69,7 @@ export default function BookmarkLinkView({
       return <BookmarkLinkArchivePreview bookmark={bookmark} />;
     case "pdf":
       return <BookmarkLinkPdfPreview bookmark={bookmark} />;
+    case "video":
+      return <BookmarkVideoPreview bookmark={bookmark} />;
   }
 }

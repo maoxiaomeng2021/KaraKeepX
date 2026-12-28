@@ -1,17 +1,36 @@
 import { Platform, Pressable } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Text } from "@/components/ui/Text";
-import { useTranslation } from "@/lib/i18n/hooks";
+import { useSharedTranslation, useTranslation } from "@/lib/i18n/hooks";
 import { useColorScheme } from "@/lib/useColorScheme";
 import { useMenuIconColors } from "@/lib/useMenuIconColors";
 import { MenuView } from "@react-native-menu/menu";
 import { ChevronDown } from "lucide-react-native";
 
-import { ZBookmark } from "@karakeep/shared/types/bookmarks";
-import { getAvailableLinkViewTypes } from "@/lib/linkViews";
+import type { ZBookmark } from "@karakeep/shared/types/bookmarks";
+import {
+  ATTACHMENT_PREVIEW_LABEL_KEYS,
+  getAttachmentPreviewAssets,
+  getAttachmentPreviewKind,
+} from "@karakeep/shared/utils/attachmentPreviews";
+import {
+  attachmentPreviewViewId,
+  getAvailableLinkViewTypes,
+  parseAttachmentPreviewViewId,
+} from "@/lib/linkViews";
 import type { BookmarkLinkViewType } from "@/lib/linkViews";
 
 export type BookmarkLinkType = BookmarkLinkViewType;
+
+const FIXED_VIEW_ACTIONS = [
+  { id: "overview", iosImage: "text.below.photo" },
+  { id: "reader", iosImage: "doc.text" },
+  { id: "browser", iosImage: "safari" },
+  { id: "screenshot", iosImage: "camera" },
+  { id: "archive", iosImage: "tray.full" },
+  { id: "pdf", iosImage: "doc" },
+  { id: "video", iosImage: "play.rectangle" },
+] as const;
 
 interface BookmarkLinkTypeSelectorProps {
   type: BookmarkLinkType;
@@ -26,89 +45,74 @@ export default function BookmarkLinkTypeSelector({
 }: BookmarkLinkTypeSelectorProps) {
   const availableTypes = getAvailableLinkViewTypes(bookmark);
   const { t } = useTranslation();
+  const { t: tShared } = useSharedTranslation();
   const { menuIconColor } = useMenuIconColors();
   const { colors } = useColorScheme();
-  const viewLabels: Record<BookmarkLinkType, string> = {
-    overview: t("bookmarks.view_overview"),
-    browser: t("bookmarks.view_browser"),
-    reader: t("bookmarks.view_reader_short"),
-    screenshot: t("bookmarks.view_screenshot"),
-    archive: t("bookmarks.view_archive"),
-    pdf: t("bookmarks.view_pdf"),
+
+  const attachmentLabel = (assetId: string, compact = false) => {
+    const asset = bookmark.assets.find((candidate) => candidate.id === assetId);
+    if (!asset) {
+      return t("bookmarks.view_attachment");
+    }
+    const kind = getAttachmentPreviewKind(asset);
+    const kindLabel = kind
+      ? tShared(ATTACHMENT_PREVIEW_LABEL_KEYS[kind])
+      : t("bookmarks.view_attachment");
+    return !compact && asset.fileName
+      ? `${kindLabel} · ${asset.fileName}`
+      : kindLabel;
   };
 
-  const viewActions = [
-    {
-      id: "overview" as const,
-      title: t("bookmarks.view_overview"),
-      state: type === "overview" ? ("on" as const) : undefined,
-      image: Platform.select({
-        ios: "text.below.photo",
-      }),
-      imageColor: Platform.select({
-        ios: menuIconColor,
-      }),
-    },
-    {
-      id: "reader" as const,
-      title: t("bookmarks.view_reader_short"),
-      state: type === "reader" ? ("on" as const) : undefined,
-      image: Platform.select({
-        ios: "doc.text",
-      }),
-      imageColor: Platform.select({
-        ios: menuIconColor,
-      }),
-    },
-    {
-      id: "browser" as const,
-      title: t("bookmarks.view_browser"),
-      state: type === "browser" ? ("on" as const) : undefined,
-      image: Platform.select({
-        ios: "safari",
-      }),
-      imageColor: Platform.select({
-        ios: menuIconColor,
-      }),
-    },
-    {
-      id: "screenshot" as const,
-      title: t("bookmarks.view_screenshot"),
-      state: type === "screenshot" ? ("on" as const) : undefined,
-      image: Platform.select({
-        ios: "camera",
-      }),
-      imageColor: Platform.select({
-        ios: menuIconColor,
-      }),
-    },
-    {
-      id: "archive" as const,
-      title: t("bookmarks.view_archived_page"),
-      state: type === "archive" ? ("on" as const) : undefined,
-      image: Platform.select({
-        ios: "tray.full",
-      }),
-      imageColor: Platform.select({
-        ios: menuIconColor,
-      }),
-    },
-    {
-      id: "pdf" as const,
-      title: t("bookmarks.view_pdf"),
-      state: type === "pdf" ? ("on" as const) : undefined,
-      image: Platform.select({
-        ios: "doc",
-      }),
-      imageColor: Platform.select({
-        ios: menuIconColor,
-      }),
-    },
-  ];
+  const labelFor = (view: BookmarkLinkType, compact = false): string => {
+    const attachmentId = parseAttachmentPreviewViewId(view);
+    if (attachmentId) {
+      return attachmentLabel(attachmentId, compact);
+    }
+    switch (view) {
+      case "overview":
+        return t("bookmarks.view_overview");
+      case "browser":
+        return t("bookmarks.view_browser");
+      case "reader":
+        return t("bookmarks.view_reader_short");
+      case "screenshot":
+        return t("bookmarks.view_screenshot");
+      case "archive":
+        return t("bookmarks.view_archived_page");
+      case "pdf":
+        return t("bookmarks.view_pdf");
+      case "video":
+        return t("bookmarks.view_video");
+      default:
+        return t("bookmarks.view_attachment");
+    }
+  };
 
-  const availableViewActions = viewActions.filter((action) =>
-    availableTypes.includes(action.id),
-  );
+  const availableViewActions = [
+    ...FIXED_VIEW_ACTIONS.filter((action) =>
+      availableTypes.includes(action.id),
+    ).map((action) => ({
+      id: action.id,
+      title: labelFor(action.id),
+      state: type === action.id ? ("on" as const) : undefined,
+      image: Platform.select({ ios: action.iosImage }),
+      imageColor: Platform.select({ ios: menuIconColor }),
+    })),
+    ...getAttachmentPreviewAssets(bookmark.assets)
+      .map(({ asset, kind }) => ({
+        id: attachmentPreviewViewId(asset.id),
+        title: attachmentLabel(asset.id),
+        state:
+          type === attachmentPreviewViewId(asset.id)
+            ? ("on" as const)
+            : undefined,
+        image: Platform.select({
+          ios: kind === "audio" ? "waveform" : "doc.text",
+        }),
+        imageColor: Platform.select({ ios: menuIconColor }),
+      }))
+      .filter((action) => availableTypes.includes(action.id)),
+  ];
 
   return (
     <MenuView
@@ -122,14 +126,14 @@ export default function BookmarkLinkTypeSelector({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t("bookmarks.view_selector_label", {
-          view: viewLabels[type],
+          view: labelFor(type, true),
         })}
         className="flex-row items-center gap-0.5"
         hitSlop={8}
         onPress={() => void Haptics.selectionAsync()}
       >
-        <Text variant="subhead" className="font-medium">
-          {viewLabels[type]}
+        <Text variant="subhead" className="font-medium" numberOfLines={1}>
+          {labelFor(type, true)}
         </Text>
         <ChevronDown size={16} color={colors.grey} strokeWidth={2.4} />
       </Pressable>

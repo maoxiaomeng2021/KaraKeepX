@@ -1,5 +1,8 @@
 import { BookmarkTypes } from "@karakeep/shared/types/bookmarks";
 import type { ZBookmark } from "@karakeep/shared/types/bookmarks";
+import { getAttachmentPreviewAssets } from "@karakeep/shared/utils/attachmentPreviews";
+
+export type BookmarkAttachmentViewType = `attachment:${string}`;
 
 export type BookmarkLinkViewType =
   | "overview"
@@ -7,7 +10,22 @@ export type BookmarkLinkViewType =
   | "reader"
   | "screenshot"
   | "archive"
-  | "pdf";
+  | "pdf"
+  | "video"
+  | BookmarkAttachmentViewType;
+
+export function attachmentPreviewViewId(
+  assetId: string,
+): BookmarkAttachmentViewType {
+  return `attachment:${assetId}`;
+}
+
+export function parseAttachmentPreviewViewId(
+  view: BookmarkLinkViewType,
+): string | null {
+  const prefix = "attachment:";
+  return view.startsWith(prefix) ? view.slice(prefix.length) || null : null;
+}
 
 /**
  * Mirrors the PC preview menu: the reader is only offered when the server did
@@ -39,6 +57,15 @@ export function getAvailableLinkViewTypes(
   }
   if (bookmark.assets.some((asset) => asset.assetType === "pdf")) {
     available.push("pdf");
+  }
+  if (
+    bookmark.content.videoAssetId ||
+    bookmark.assets.some((asset) => asset.assetType === "video")
+  ) {
+    available.push("video");
+  }
+  for (const { asset } of getAttachmentPreviewAssets(bookmark.assets)) {
+    available.push(attachmentPreviewViewId(asset.id));
   }
   return available;
 }
