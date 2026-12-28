@@ -129,4 +129,60 @@ describe("selectLatestAppUpdate", () => {
     const newer = selectLatestAppUpdate([release("mobile/v1.17.0")], "1.18.0");
     expect(newer.status).toBe("up_to_date");
   });
+
+  it("treats a same-version release published after this build as an update", () => {
+    const result = selectLatestAppUpdate(
+      [
+        release("mobile/v1.17.0", {
+          updated_at: "2026-12-28T02:00:00Z",
+        }),
+      ],
+      "1.17.0",
+      "2026-12-28T01:00:00Z",
+    );
+    expect(result.status).toBe("update_available");
+
+    const current = selectLatestAppUpdate(
+      [
+        release("mobile/v1.17.0", {
+          updated_at: "2026-12-27T02:00:00Z",
+        }),
+      ],
+      "1.17.0",
+      "2026-12-28T01:00:00Z",
+    );
+    expect(current.status).toBe("up_to_date");
+  });
+
+  it("picks the newest asset when several releases share a version", () => {
+    const result = selectLatestAppUpdate(
+      [
+        release("mobile/v1.17.0", {
+          assets: [
+            {
+              name: "karakeep.apk",
+              browser_download_url: "https://example.com/old.apk",
+              updated_at: "2026-12-28T01:00:00Z",
+            },
+          ],
+        }),
+        release("mobile/v1.17.0", {
+          assets: [
+            {
+              name: "karakeep.apk",
+              browser_download_url: "https://example.com/new.apk",
+              updated_at: "2026-12-28T03:00:00Z",
+            },
+          ],
+        }),
+      ],
+      "1.17.0",
+      "2026-12-28T02:00:00Z",
+    );
+
+    expect(result.status).toBe("update_available");
+    if (result.status === "update_available") {
+      expect(result.update.downloadUrl).toBe("https://example.com/new.apk");
+    }
+  });
 });

@@ -7,6 +7,7 @@ export interface AppReleaseAsset {
   name: string;
   browser_download_url: string;
   size?: number;
+  updated_at?: string | null;
 }
 
 export interface AppRelease {
@@ -15,6 +16,7 @@ export interface AppRelease {
   body?: string | null;
   html_url?: string | null;
   published_at?: string | null;
+  updated_at?: string | null;
   draft?: boolean;
   prerelease?: boolean;
   assets?: AppReleaseAsset[];
@@ -86,9 +88,36 @@ export function findAndroidApkAsset(
   );
 }
 
+function timestampValue(value: string | null | undefined): number {
+  if (!value) {
+    return 0;
+  }
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function releaseUpdatedAt(
+  release: AppRelease,
+  asset: AppReleaseAsset,
+): string | null {
+  return asset.updated_at ?? release.updated_at ?? release.published_at ?? null;
+}
+
+function isTimestampNewer(
+  candidate: string | null | undefined,
+  baseline: string | null | undefined,
+): boolean {
+  return (
+    timestampValue(candidate) > 0 &&
+    timestampValue(baseline) > 0 &&
+    timestampValue(candidate) > timestampValue(baseline)
+  );
+}
+
 export function selectLatestAppUpdate(
   releases: AppRelease[],
   currentVersion: string,
+  installedBuiltAt?: string | null,
 ): AppUpdateCheckResult {
   const candidates = releases
     .filter((release) => !release.draft && !release.prerelease)
@@ -106,7 +135,16 @@ export function selectLatestAppUpdate(
         asset: AppReleaseAsset;
       } => candidate.version !== null && candidate.asset !== null,
     )
-    .sort((left, right) => compareAppVersions(right.version, left.version));
+    .sort((left, right) => {
+      const byVersion = compareAppVersions(right.version, left.version);
+      if (byVersion !== 0) {
+        return byVersion;
+      }
+      return (
+        timestampValue(releaseUpdatedAt(right.release, right.asset)) -
+        timestampValue(releaseUpdatedAt(left.release, left.asset))
+      );
+    });
 
   const latest = candidates[0];
   if (!latest) {
@@ -118,7 +156,17 @@ export function selectLatestAppUpdate(
     };
   }
 
-  if (compareAppVersions(latest.version, currentVersion) <= 0) {
+  const versionComparison = compareAppVersions(latest.version, currentVersion);
+  const latestReleaseAt = releaseUpdatedAt(latest.release, latest.asset);
+  // Version bumps are optional for now: a newly published build with the same
+  // version still counts as an update when it was released after this build.
+  const sameVersionNewerBuild =
+    versionComparison === 0 &&
+    isTimestampNewer(latestReleaseAt, installedBuiltAt);
+  if (
+    versionComparison < 0 ||
+    (versionComparison === 0 && !sameVersionNewerBuild)
+  ) {
     return {
       status: "up_to_date",
       currentVersion,
@@ -144,6 +192,7 @@ export function selectLatestAppUpdate(
 
 export async function fetchLatestAppUpdate(
   currentVersion: string,
+  installedBuiltAt?: string | null,
   signal?: AbortSignal,
 ): Promise<AppUpdateCheckResult> {
   const response = await fetch(APP_UPDATE_RELEASES_API, {
@@ -159,5 +208,9 @@ export async function fetchLatestAppUpdate(
   if (!Array.isArray(releases)) {
     throw new Error("Invalid GitHub release response");
   }
-  return selectLatestAppUpdate(releases as AppRelease[], currentVersion);
+  return selectLatestAppUpdate(
+    releases as AppRelease[],
+    currentVersion,
+    installedBuiltAt,
+  );
 }

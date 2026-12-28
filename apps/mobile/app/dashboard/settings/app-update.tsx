@@ -15,6 +15,7 @@ import {
   fetchLatestAppUpdate,
 } from "@/lib/appUpdate";
 import type { AppUpdateInfo } from "@/lib/appUpdate";
+import { formatBuiltAt, parseAppBuildInfo } from "@/lib/buildInfo";
 import {
   canInstallUpdateInApp,
   downloadAndInstallUpdate,
@@ -31,7 +32,9 @@ function formatSize(bytes: number | null): string | null {
 
 export default function AppUpdateScreen() {
   const { t } = useTranslation();
-  const currentVersion = Constants.expoConfig?.version ?? "0.0.0";
+  const buildInfo = parseAppBuildInfo(Constants.expoConfig);
+  const currentVersion = buildInfo.version;
+  const builtAtLabel = formatBuiltAt(buildInfo.builtAt);
   const [isInstalling, setIsInstalling] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [installError, setInstallError] = useState(false);
@@ -43,14 +46,17 @@ export default function AppUpdateScreen() {
     isFetching,
     refetch,
   } = useQuery({
-    queryKey: ["app-update", currentVersion],
-    queryFn: () => fetchLatestAppUpdate(currentVersion),
+    queryKey: ["app-update", currentVersion, buildInfo.builtAt],
+    queryFn: () => fetchLatestAppUpdate(currentVersion, buildInfo.builtAt),
     retry: false,
     staleTime: 0,
   });
 
   const update: AppUpdateInfo | null =
     result?.status === "update_available" ? result.update : null;
+  const isSameVersion = update
+    ? update.latestVersion === update.currentVersion
+    : false;
   const downloadSize = update ? formatSize(update.downloadSize) : null;
   const canInstall = canInstallUpdateInApp();
 
@@ -92,8 +98,44 @@ export default function AppUpdateScreen() {
       <SettingsGroup>
         <SettingsValueRow
           label={t("app_update.current_version")}
-          value={`v${currentVersion}`}
+          value={
+            buildInfo.versionCode
+              ? `v${currentVersion} (${buildInfo.versionCode})`
+              : `v${currentVersion}`
+          }
         />
+        <SettingsSeparator />
+        <SettingsValueRow
+          label={t("app_update.build_version")}
+          value={buildInfo.commitShortSha ?? t("settings.unknown_version")}
+        />
+        {builtAtLabel ? (
+          <>
+            <SettingsSeparator />
+            <SettingsValueRow
+              label={t("app_update.built_at")}
+              value={builtAtLabel}
+            />
+          </>
+        ) : null}
+        {buildInfo.releaseTag ? (
+          <>
+            <SettingsSeparator />
+            <SettingsValueRow
+              label={t("app_update.release_tag")}
+              value={buildInfo.releaseTag}
+            />
+          </>
+        ) : null}
+        {buildInfo.buildNumber ? (
+          <>
+            <SettingsSeparator />
+            <SettingsValueRow
+              label={t("app_update.build_number")}
+              value={`#${buildInfo.buildNumber}`}
+            />
+          </>
+        ) : null}
         {result?.status === "up_to_date" && result.latestVersion ? (
           <>
             <SettingsSeparator />
@@ -169,15 +211,22 @@ export default function AppUpdateScreen() {
           {update ? (
             <>
               <Text variant="heading">
-                {t("app_update.update_available_title", {
-                  version: update.latestVersion,
-                })}
+                {isSameVersion
+                  ? t("app_update.new_build_available_title")
+                  : t("app_update.update_available_title", {
+                      version: update.latestVersion,
+                    })}
               </Text>
               <Text color="tertiary">
-                {t("app_update.update_available_description", {
-                  current: currentVersion,
-                  version: update.latestVersion,
-                })}
+                {isSameVersion
+                  ? t("app_update.new_build_available_description", {
+                      current: currentVersion,
+                      version: update.latestVersion,
+                    })
+                  : t("app_update.update_available_description", {
+                      current: currentVersion,
+                      version: update.latestVersion,
+                    })}
                 {downloadSize ? ` · ${downloadSize}` : ""}
               </Text>
               {update.releaseNotes ? (

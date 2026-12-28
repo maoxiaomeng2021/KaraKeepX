@@ -1,4 +1,35 @@
+import { execSync } from "node:child_process";
+
 const IS_DEV = process.env.APP_VARIANT === "development";
+const APP_VERSION = "1.17.0";
+const ANDROID_VERSION_CODE = 64;
+
+function resolveCommitSha() {
+  const provided = process.env.KARAKEEP_BUILD_SHA?.trim();
+  if (provided) {
+    return provided;
+  }
+  try {
+    return execSync("git rev-parse HEAD", {
+      stdio: ["ignore", "pipe", "ignore"],
+    })
+      .toString()
+      .trim();
+  } catch {
+    return "";
+  }
+}
+
+const BUILD_COMMIT_SHA = resolveCommitSha();
+const BUILD_INFO = {
+  version: APP_VERSION,
+  versionCode: ANDROID_VERSION_CODE,
+  buildNumber: process.env.KARAKEEP_BUILD_NUMBER?.trim() || "",
+  commitSha: BUILD_COMMIT_SHA || "",
+  commitShortSha: BUILD_COMMIT_SHA ? BUILD_COMMIT_SHA.slice(0, 7) : "",
+  builtAt: process.env.KARAKEEP_BUILD_TIME?.trim() || new Date().toISOString(),
+  releaseTag: process.env.KARAKEEP_BUILD_TAG?.trim() || "",
+};
 
 export default {
   expo: {
@@ -12,7 +43,7 @@ export default {
           scheme: "karakeep",
         }),
     slug: "hoarder",
-    version: "1.17.0",
+    version: APP_VERSION,
     orientation: "portrait",
     icon: "./assets/icon.png",
     userInterfaceStyle: "automatic",
@@ -68,7 +99,7 @@ export default {
       package: IS_DEV
         ? "app.hoarder.hoardermobile.dev"
         : "app.hoarder.hoardermobile",
-      versionCode: 64,
+      versionCode: ANDROID_VERSION_CODE,
       permissions: ["android.permission.REQUEST_INSTALL_PACKAGES"],
     },
     plugins: [
@@ -134,6 +165,7 @@ export default {
       eas: {
         projectId: "d6d14643-ad43-4cd3-902a-92c5944d5e45",
       },
+      buildInfo: BUILD_INFO,
     },
   },
 };

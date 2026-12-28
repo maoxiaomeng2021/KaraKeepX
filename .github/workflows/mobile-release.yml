@@ -21,6 +21,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4.3.1
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+
+      - name: Resolve build metadata
+        run: |
+          echo "KARAKEEP_BUILD_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "KARAKEEP_BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          echo "KARAKEEP_BUILD_TAG=${{ inputs.tag || github.ref_name }}" >> "$GITHUB_ENV"
+          echo "KARAKEEP_BUILD_NUMBER=${{ github.run_number }}" >> "$GITHUB_ENV"
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -60,6 +69,20 @@ jobs:
           SENTRY_DISABLE_AUTO_UPLOAD: "true"
         run: pnpm exec expo prebuild --platform android --no-install --clean
 
+      # No private signing certificate is available yet, so release builds keep
+      # using the fixed debug keystore that Expo prebuild generates. Verify its
+      # fingerprint so every published APK can install over earlier builds.
+      - name: Verify stable Android signing key
+        working-directory: apps/mobile
+        run: |
+          actual="$(keytool -list -v -keystore android/app/debug.keystore -storepass android -alias androiddebugkey 2>/dev/null | awk '/SHA256:/ {print $2; exit}')"
+          expected="FA:C6:17:45:DC:09:03:78:6F:B9:ED:E6:2A:96:2B:39:9F:73:48:F0:BB:6F:89:9B:83:32:66:75:91:03:3B:9C"
+          echo "Android signing certificate SHA256: ${actual}"
+          if [ "${actual}" != "${expected}" ]; then
+            echo "Unexpected signing key; the APK would not install over previous builds." >&2
+            exit 1
+          fi
+
       - name: Build release APK
         working-directory: apps/mobile/android
         env:
@@ -83,6 +106,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4.3.1
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
 
       - name: Build macOS app
         run: ./apps/macos/build.sh
