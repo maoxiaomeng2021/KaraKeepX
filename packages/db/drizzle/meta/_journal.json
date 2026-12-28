@@ -698,64 +698,64 @@
     {
       "idx": 99,
       "version": "6",
-      "when": 1797945112389,
-      "tag": "0099_tags_on_bookmarks_covering_index",
+      "when": 1798185720429,
+      "tag": "0099_add_link_author_image_url",
       "breakpoints": true
     },
     {
       "idx": 100,
       "version": "6",
-      "when": 1797975219344,
-      "tag": "0100_add_referrals",
+      "when": 1798205798229,
+      "tag": "0100_add_bookmark_enrichments",
       "breakpoints": true
     },
     {
       "idx": 101,
       "version": "6",
-      "when": 1797980537081,
-      "tag": "0101_add_oauth_provider",
+      "when": 1798274368407,
+      "tag": "0101_add_bookmark_stage3_jobs",
       "breakpoints": true
     },
     {
       "idx": 102,
       "version": "6",
-      "when": 1798185720429,
-      "tag": "0102_add_link_author_image_url",
+      "when": 1798278345747,
+      "tag": "0102_add_stage3_content_fallbacks",
       "breakpoints": true
     },
     {
       "idx": 103,
       "version": "6",
-      "when": 1798205798229,
-      "tag": "0103_add_bookmark_enrichments",
+      "when": 1798279888891,
+      "tag": "0103_add_bookmark_wxmp_task_links",
       "breakpoints": true
     },
     {
       "idx": 104,
       "version": "6",
-      "when": 1798274368407,
-      "tag": "0104_add_bookmark_stage3_jobs",
+      "when": 1798280647875,
+      "tag": "0104_add_bookmark_pipeline_runs",
       "breakpoints": true
     },
     {
       "idx": 105,
       "version": "6",
-      "when": 1798278345747,
-      "tag": "0105_add_stage3_content_fallbacks",
+      "when": 1798423017761,
+      "tag": "0105_tags_on_bookmarks_covering_index",
       "breakpoints": true
     },
     {
       "idx": 106,
       "version": "6",
-      "when": 1798279888891,
-      "tag": "0106_add_bookmark_wxmp_task_links",
+      "when": 1798423018761,
+      "tag": "0106_add_referrals",
       "breakpoints": true
     },
     {
       "idx": 107,
       "version": "6",
-      "when": 1798280647875,
-      "tag": "0107_add_bookmark_pipeline_runs",
+      "when": 1798423019761,
+      "tag": "0107_add_oauth_provider",
       "breakpoints": true
     }
   ]

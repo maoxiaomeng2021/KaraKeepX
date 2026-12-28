@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a9d2ea41-58ef-4808-a9b9-3b1498b90d5f",
-  "prevId": "1e2165fe-8767-4e62-ad7f-841ab84c96ae",
+  "id": "c6dc015f-9a1a-4248-8860-c5863292d764",
+  "prevId": "47cb0c35-ae53-440c-8b10-29f41892da80",
   "tables": {
     "account": {
       "name": "account",
@@ -526,6 +526,166 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "bookmarkEnrichments": {
+      "name": "bookmarkEnrichments",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "bookmarkId": {
+          "name": "bookmarkId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'queued'"
+        },
+        "progress": {
+          "name": "progress",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "stage": {
+          "name": "stage",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "wxmpTaskId": {
+          "name": "wxmpTaskId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "bucket": {
+          "name": "bucket",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "objectKey": {
+          "name": "objectKey",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "fileName": {
+          "name": "fileName",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "contentType": {
+          "name": "contentType",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sizeBytes": {
+          "name": "sizeBytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "modifiedAt": {
+          "name": "modifiedAt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "bookmarkEnrichments_bookmarkId_unique": {
+          "name": "bookmarkEnrichments_bookmarkId_unique",
+          "columns": [
+            "bookmarkId"
+          ],
+          "isUnique": true
+        },
+        "bookmarkEnrichments_status_idx": {
+          "name": "bookmarkEnrichments_status_idx",
+          "columns": [
+            "status"
+          ],
+          "isUnique": false
+        },
+        "bookmarkEnrichments_updatedAt_idx": {
+          "name": "bookmarkEnrichments_updatedAt_idx",
+          "columns": [
+            "modifiedAt"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "bookmarkEnrichments_bookmarkId_bookmarks_id_fk": {
+          "name": "bookmarkEnrichments_bookmarkId_bookmarks_id_fk",
+          "tableFrom": "bookmarkEnrichments",
+          "tableTo": "bookmarks",
+          "columnsFrom": [
+            "bookmarkId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "bookmarkLinks": {
       "name": "bookmarkLinks",
       "columns": {
@@ -559,6 +719,13 @@
         },
         "author": {
           "name": "author",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "authorImageUrl": {
+          "name": "authorImageUrl",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -2523,255 +2690,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "referralCodes": {
-      "name": "referralCodes",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "userId": {
-          "name": "userId",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "createdAt": {
-          "name": "createdAt",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "referralCodes_userId_unique": {
-          "name": "referralCodes_userId_unique",
-          "columns": [
-            "userId"
-          ],
-          "isUnique": true
-        },
-        "referralCodes_code_unique": {
-          "name": "referralCodes_code_unique",
-          "columns": [
-            "code"
-          ],
-          "isUnique": true
-        }
-      },
-      "foreignKeys": {
-        "referralCodes_userId_user_id_fk": {
-          "name": "referralCodes_userId_user_id_fk",
-          "tableFrom": "referralCodes",
-          "tableTo": "user",
-          "columnsFrom": [
-            "userId"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "referrals": {
-      "name": "referrals",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "referrerUserId": {
-          "name": "referrerUserId",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "referredUserId": {
-          "name": "referredUserId",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "referredEmailHmac": {
-          "name": "referredEmailHmac",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'signed_up'"
-        },
-        "voidReason": {
-          "name": "voidReason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "qualifyingInvoiceId": {
-          "name": "qualifyingInvoiceId",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "qualifiedAt": {
-          "name": "qualifiedAt",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "eligibleAt": {
-          "name": "eligibleAt",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "targetSubscriptionId": {
-          "name": "targetSubscriptionId",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "targetPeriodEnd": {
-          "name": "targetPeriodEnd",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "attemptCount": {
-          "name": "attemptCount",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "nextRetryAt": {
-          "name": "nextRetryAt",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "rewardedAt": {
-          "name": "rewardedAt",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "createdAt": {
-          "name": "createdAt",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "modifiedAt": {
-          "name": "modifiedAt",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "referrals_referredUserId_unique": {
-          "name": "referrals_referredUserId_unique",
-          "columns": [
-            "referredUserId"
-          ],
-          "isUnique": true
-        },
-        "referrals_referrerUserId_status_idx": {
-          "name": "referrals_referrerUserId_status_idx",
-          "columns": [
-            "referrerUserId",
-            "status"
-          ],
-          "isUnique": false
-        },
-        "referrals_status_eligibleAt_idx": {
-          "name": "referrals_status_eligibleAt_idx",
-          "columns": [
-            "status",
-            "eligibleAt"
-          ],
-          "isUnique": false
-        },
-        "referrals_referredEmailHmac_idx": {
-          "name": "referrals_referredEmailHmac_idx",
-          "columns": [
-            "referredEmailHmac"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "referrals_referrerUserId_user_id_fk": {
-          "name": "referrals_referrerUserId_user_id_fk",
-          "tableFrom": "referrals",
-          "tableTo": "user",
-          "columnsFrom": [
-            "referrerUserId"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "referrals_referredUserId_user_id_fk": {
-          "name": "referrals_referredUserId_user_id_fk",
-          "tableFrom": "referrals",
-          "tableTo": "user",
-          "columnsFrom": [
-            "referredUserId"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "rssFeedImports": {
       "name": "rssFeedImports",
       "columns": {
@@ -3479,8 +3397,7 @@
           "name": "tagsOnBookmarks_tagId_bookmarkId_idx",
           "columns": [
             "tagId",
-            "bookmarkId",
-            "attachedBy"
+            "bookmarkId"
           ],
           "isUnique": false
         }

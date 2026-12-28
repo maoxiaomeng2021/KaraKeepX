@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1e2165fe-8767-4e62-ad7f-841ab84c96ae",
+  "id": "47cb0c35-ae53-440c-8b10-29f41892da80",
   "prevId": "43d7a4d1-a7e2-44a0-8059-2bdf13c9a118",
   "tables": {
     "account": {
@@ -559,6 +559,13 @@
         },
         "author": {
           "name": "author",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "authorImageUrl": {
+          "name": "authorImageUrl",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -3230,8 +3237,7 @@
           "name": "tagsOnBookmarks_tagId_bookmarkId_idx",
           "columns": [
             "tagId",
-            "bookmarkId",
-            "attachedBy"
+            "bookmarkId"
           ],
           "isUnique": false
         }
