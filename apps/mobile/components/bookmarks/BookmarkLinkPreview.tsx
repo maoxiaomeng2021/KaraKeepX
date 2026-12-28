@@ -32,6 +32,7 @@ import { Text } from "@/components/ui/Text";
 import { useToast } from "@/components/ui/Toast";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getBookmarkDisplayTitle, getDisplayHost } from "@/lib/bookmarkDisplay";
+import { getIntlLocale } from "@/lib/i18n";
 import { buildApiHeaders } from "@/lib/utils";
 import { useAssetUrl } from "@/lib/hooks";
 import { shouldUseGlassPill } from "@/lib/ios";
@@ -64,6 +65,7 @@ import type { ReadingPosition } from "@karakeep/shared/utils/reading-progress-do
 
 import type { BookmarkLinkType } from "./BookmarkLinkTypeSelector";
 import BookmarkHtmlHighlighterDom from "./BookmarkHtmlHighlighterDom";
+import BookmarkOverviewExtras from "./BookmarkOverviewExtras";
 import { PDFViewer } from "./PDFViewer";
 
 /** Lets the reader hide the floating toolbar while someone is reading. */
@@ -72,6 +74,17 @@ export const ReaderChromeContext = createContext<(hidden: boolean) => void>(
 );
 
 const HIGHLIGHT_HINT_KEY = "reader-highlight-hint-seen";
+
+function formatPublishedDate(date: Date | null | undefined): string | null {
+  if (!date) {
+    return null;
+  }
+  return date.toLocaleDateString(getIntlLocale(), {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
 
 function openUrlExternally(url: string) {
   if (url.startsWith("http://") || url.startsWith("https://")) {
@@ -606,6 +619,7 @@ export function BookmarkLinkOverview({
         }
       : { uri: image.url }
     : undefined;
+  const publishedDate = formatPublishedDate(link.datePublished);
 
   return (
     <ScrollView
@@ -615,6 +629,7 @@ export function BookmarkLinkOverview({
         width: "100%",
         maxWidth: READABLE_CONTENT_MAX_WIDTH,
         alignSelf: "center",
+        gap: 16,
       }}
     >
       <View
@@ -661,6 +676,25 @@ export function BookmarkLinkOverview({
               {link.description}
             </Text>
           ) : null}
+          {link.author ? (
+            <View className="flex-row items-center gap-2">
+              {link.authorImageUrl ? (
+                <Image
+                  source={{ uri: link.authorImageUrl }}
+                  style={{ width: 24, height: 24, borderRadius: 12 }}
+                  contentFit="cover"
+                />
+              ) : null}
+              <Text variant="subhead" color="secondary" numberOfLines={1}>
+                {t("bookmarks.by_author", { author: link.author })}
+              </Text>
+            </View>
+          ) : null}
+          {link.publisher || publishedDate ? (
+            <Text variant="footnote" color="tertiary">
+              {[link.publisher, publishedDate].filter(Boolean).join(" · ")}
+            </Text>
+          ) : null}
           <View className="mt-2 flex-row flex-wrap gap-2">
             <Button
               variant="tonal"
@@ -681,6 +715,10 @@ export function BookmarkLinkOverview({
           </View>
         </View>
       </View>
+      <BookmarkOverviewExtras
+        bookmark={bookmark}
+        onChangePreviewType={onChangePreviewType}
+      />
     </ScrollView>
   );
 }
