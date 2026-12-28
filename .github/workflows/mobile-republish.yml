@@ -1,0 +1,46 @@
+name: Republish Existing Mobile Artifacts
+
+on:
+  push:
+    tags:
+      - "mobile-republish/*"
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  release:
+    name: Publish GitHub Release from existing artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Android APK from run 52240947128
+        uses: actions/download-artifact@v4.3.0
+        with:
+          name: karakeep-android
+          path: release-assets
+          run-id: 52240947128
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download macOS DMG from run 52240947128
+        uses: actions/download-artifact@v4.3.0
+        with:
+          name: karakeep-macos
+          path: release-assets
+          run-id: 52240947128
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: List release assets
+        run: ls -lh release-assets
+
+      - name: Create or update release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mobile/v1.17.0-6
+          name: Karakeep Mobile mobile/v1.17.0-6
+          body: |
+            KaraKeepX mobile build from commit `c6d46cd4`.
+
+            - Includes P1 preview improvements (video, audio, Markdown/TXT/SRT/ASS/JSON attachment previews, enriched page overview).
+            - Includes share intent format expansion (JSON/HTML on iOS, application/json on Android).
+          files: release-assets/*
