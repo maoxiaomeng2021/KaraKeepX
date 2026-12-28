@@ -63,7 +63,7 @@ type Stage3JobStatus =
   | "failed";
 
 interface PersistedArtifact {
-  kind: "sourceVideo" | "audio" | "subtitles" | "transcript";
+  kind: "sourceVideo" | "audio" | "subtitles" | "captions" | "transcript";
   fileName: string;
   contentType: string;
   sizeBytes: number;
@@ -576,36 +576,84 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
     );
 
     const rawSrtPath = path.join(tempDir, "subtitles.raw.srt");
-    let asrEmpty = rpcFailed || !task.raw_subtitle_path;
-    let asrError = rpcFailed
-      ? rpcError
-      : asrEmpty
-        ? "RPC 任务未产出 raw_subtitle_path"
-        : null;
-    if (!rpcFailed && task.raw_subtitle_path) {
-      try {
-        const subtitleBytes = await streamRpcFile(
-          integrations.videocaptioner.baseUrl,
-          rpcTaskId!,
-          "raw_subtitle_path",
-          rawSrtPath,
-          true,
-        );
-        asrEmpty = subtitleBytes === 0;
-        if (asrEmpty) {
-          asrError = task.summary_error ?? "VideoCaptioner 返回的 ASR 字幕为空";
+    const finalSrtPath = path.join(tempDir, "subtitles.final.srt");
+    const captionsPath = path.join(tempDir, "captions.ass");
+    let subtitlePath: string | null = null;
+    let subtitleSource: "final" | "raw" | null = null;
+    let captionsAvailable = false;
+    let asrError: string | null = rpcFailed ? rpcError : null;
+    const videocaptionerBaseUrl = integrations.videocaptioner.baseUrl;
+
+    if (!rpcFailed) {
+      const fetchSubtitle = async (
+        field:
+          | "raw_subtitle_path"
+          | "translated_subtitle_path"
+          | "ass_subtitle_path",
+        destination: string,
+        label: string,
+      ): Promise<boolean> => {
+        if (!task[field]) {
+          return false;
         }
-      } catch (error) {
-        asrEmpty = true;
-        asrError = error instanceof Error ? error.message : String(error);
-        logger.warn(
-          `[Stage3][${job.id}] 下载 RPC 字幕失败，将按空 ASR 继续: ${asrError}`,
-        );
+        try {
+          const bytes = await streamRpcFile(
+            videocaptionerBaseUrl,
+            rpcTaskId!,
+            field,
+            destination,
+            true,
+          );
+          if (bytes > 0) {
+            return true;
+          }
+          logger.warn(
+            `[Stage3][${job.id}] RPC ${label}为空，跳过: ${task[field]}`,
+          );
+        } catch (error) {
+          logger.warn(
+            `[Stage3][${job.id}] 下载 RPC ${label}失败，跳过: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        }
+        return false;
+      };
+
+      // Karakeep 附件应展示 VideoCaptioner 的最终字幕；raw 只在 final 缺失时兜底，
+      // 并把来源写进 metadata，避免把未润色的 ASR 冒充成最终产物。
+      if (
+        await fetchSubtitle(
+          "translated_subtitle_path",
+          finalSrtPath,
+          "最终字幕",
+        )
+      ) {
+        subtitlePath = finalSrtPath;
+        subtitleSource = "final";
+      } else if (
+        await fetchSubtitle("raw_subtitle_path", rawSrtPath, "原始字幕")
+      ) {
+        subtitlePath = rawSrtPath;
+        subtitleSource = "raw";
+      } else {
+        asrError =
+          task.raw_subtitle_path || task.translated_subtitle_path
+            ? "VideoCaptioner 返回的字幕为空"
+            : (task.summary_error ?? "RPC 任务未产出可用字幕路径");
       }
+
+      captionsAvailable = await fetchSubtitle(
+        "ass_subtitle_path",
+        captionsPath,
+        "样式 ASS 字幕",
+      );
     }
-    const srtText = asrEmpty
-      ? ""
-      : await fs.promises.readFile(rawSrtPath, "utf8");
+
+    let asrEmpty = !subtitlePath;
+    const srtText = subtitlePath
+      ? await fs.promises.readFile(subtitlePath, "utf8")
+      : "";
     const segments = parseSrtText(srtText);
     const transcript = segments.join("\n").trim();
     if (asrEmpty) {
@@ -617,7 +665,7 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
       asrError = "字幕转写稿为空";
     }
     const transcriptPath = path.join(tempDir, "transcript.txt");
-    if (!asrEmpty) {
+    if (transcript) {
       await fs.promises.writeFile(transcriptPath, `${transcript}\n`, "utf8");
     }
 
@@ -728,11 +776,11 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
       });
     }
 
-    if (!asrEmpty) {
+    if (!asrEmpty && subtitlePath) {
       const subtitlesArtifact = await persistArtifact({
         userId: bookmark.userId,
         bookmarkId,
-        filePath: rawSrtPath,
+        filePath: subtitlePath,
         fileName: "stage3-subtitles.srt",
         contentType: ASSET_TYPES.APPLICATION_SUBRIP,
         assetType: AssetTypes.USER_UPLOADED,
@@ -757,6 +805,23 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
         fileName: "stage3-transcript.txt",
         contentType: ASSET_TYPES.TEXT_PLAIN,
         ...transcriptArtifact,
+      });
+    }
+
+    if (captionsAvailable) {
+      const captionsArtifact = await persistArtifact({
+        userId: bookmark.userId,
+        bookmarkId,
+        filePath: captionsPath,
+        fileName: "stage3-captions.ass",
+        contentType: ASSET_TYPES.TEXT_PLAIN,
+        assetType: AssetTypes.USER_UPLOADED,
+      });
+      persisted.push({
+        kind: "captions",
+        fileName: "stage3-captions.ass",
+        contentType: ASSET_TYPES.TEXT_PLAIN,
+        ...captionsArtifact,
       });
     }
 
@@ -791,6 +856,8 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
             : null,
         language: "zh",
         subtitleCount: segments.length,
+        subtitleSource,
+        captionsAvailable,
         asrEmpty,
         asrError,
         audioAvailable: Boolean(audioPath),
@@ -831,7 +898,7 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
     });
 
     const pipelineStageStatus =
-      rpcFailed || asrEmpty ? "degraded" : "completed";
+      rpcFailed || (asrEmpty && !captionsAvailable) ? "degraded" : "completed";
     await completePipelineStage({
       runId: pipelineRunId,
       stage: 3,
@@ -842,6 +909,8 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
         rpcState: task.state,
         rpcFailed,
         rpcError,
+        subtitleSource,
+        captionsAvailable,
         asrEmpty,
         asrError,
         subtitleCount: segments.length,
