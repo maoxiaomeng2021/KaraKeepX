@@ -62,6 +62,7 @@ import { AuthedContext } from "..";
 import { getPublicSignedAssetUrl } from "../lib/assetUrls";
 import { mapDBAssetTypeToUserType } from "../lib/attachments";
 import { getPreferredLinkPreview } from "../lib/linkPreview";
+import { signReaderAssetUrls } from "../lib/readerAssetUrls";
 import { List } from "./lists";
 
 function fetchFullBookmark(db: AuthedContext["db"], bookmarkId: string) {
@@ -307,7 +308,7 @@ export class Bookmark extends BareBookmark {
     includeContent: boolean,
   ): Promise<ZBookmark> {
     const { tagsOnBookmarks, link, text, asset, assets, ...rest } = bookmark;
-    const htmlContent =
+    const rawHtmlContent =
       link && includeContent
         ? await Bookmark.getBookmarkHtmlContent(
             {
@@ -317,6 +318,9 @@ export class Bookmark extends BareBookmark {
             bookmark.userId,
           )
         : null;
+    const htmlContent = rawHtmlContent
+      ? signReaderAssetUrls(rawHtmlContent, bookmark.userId)
+      : rawHtmlContent;
 
     return hydrateZBookmark({
       bookmark: rest,
@@ -846,20 +850,24 @@ export class Bookmark extends BareBookmark {
       );
     }
 
-    const bookmarksArr = pageRows.map((row) =>
-      hydrateZBookmark({
+    const bookmarksArr = pageRows.map((row) => {
+      const rawHtmlContent =
+        htmlContentByBookmarkId.get(row.bookmarksSq.id) ?? null;
+      return hydrateZBookmark({
         bookmark: row.bookmarksSq,
         link: row.bookmarkLinks,
         text: row.bookmarkTexts,
         asset: row.bookmarkAssets,
         assets: assetsByBookmarkId.get(row.bookmarksSq.id) ?? [],
         tags: tagsByBookmarkId.get(row.bookmarksSq.id) ?? [],
-        htmlContent: htmlContentByBookmarkId.get(row.bookmarksSq.id) ?? null,
+        htmlContent: rawHtmlContent
+          ? signReaderAssetUrls(rawHtmlContent, row.bookmarksSq.userId)
+          : rawHtmlContent,
         assetContent: input.includeContent
           ? (row.bookmarkAssets?.content ?? null)
           : null,
-      }),
-    );
+      });
+    });
 
     return {
       bookmarks: bookmarksArr.map((b) => Bookmark.fromData(ctx, b)),

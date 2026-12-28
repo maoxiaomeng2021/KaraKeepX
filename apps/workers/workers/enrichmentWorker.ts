@@ -50,6 +50,7 @@ import {
   extractWechatArticleBodyHtml,
   rewriteWechatLocalMedia,
 } from "./crawler/parseProviders/wechatOfficialAccount/article";
+import { sanitizeWechatArticleHtml } from "./crawler/parseProviders/wechatOfficialAccount/articleHtml";
 import {
   extractBilibiliPageNumber,
   resolveBilibiliVideoUrl,
@@ -513,6 +514,7 @@ async function persistWechatArticleHtml(input: {
   publisher: string;
   imageUrl: string | null;
   datePublished: Date | null;
+  readerViewStatus: "readable" | "unavailable";
 }): Promise<string> {
   const oldLink = await db.query.bookmarkLinks.findFirst({
     where: eq(bookmarkLinks.id, input.ctx.bookmarkId),
@@ -539,7 +541,7 @@ async function persistWechatArticleHtml(input: {
         datePublished: input.datePublished,
         htmlContent: null,
         contentAssetId: htmlAsset.assetId,
-        readerViewStatus: "readable",
+        readerViewStatus: input.readerViewStatus,
         crawledAt: new Date(),
         crawlStatusCode: 200,
       })
@@ -1011,6 +1013,13 @@ async function enrichWechatOfficialAccount(
   }
 
   html = rewriteWechatLocalMedia(html, mediaAssetIds);
+  const sanitizedArticle = sanitizeWechatArticleHtml(html, ctx.url);
+  html = sanitizedArticle.html;
+  if (!sanitizedArticle.readable) {
+    logger.warn(
+      `[Enrichment][${ctx.job.id}] WeChat article HTML failed the reader quality gate for bookmark ${ctx.bookmarkId} (text=${sanitizedArticle.textLength}, images=${sanitizedArticle.imageCount})`,
+    );
+  }
   const contentAssetId = await persistWechatArticleHtml({
     ctx,
     html,
@@ -1021,6 +1030,7 @@ async function enrichWechatOfficialAccount(
     publisher,
     imageUrl,
     datePublished,
+    readerViewStatus: sanitizedArticle.readable ? "readable" : "unavailable",
   });
 
   let text = htmlToPlainText(html).trim();
