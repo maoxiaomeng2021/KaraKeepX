@@ -13,6 +13,7 @@ import FilePickerButton from "@/components/ui/file-picker-button";
 import { toast } from "@/components/ui/sonner";
 import LoadingSpinner from "@/components/ui/spinner";
 import { ASSET_TYPE_TO_ICON } from "@/lib/attachments";
+import { formatCompactRelativeTime, formatLocalDate } from "@/lib/date-format";
 import useUpload from "@/lib/hooks/upload-file";
 import { useTranslation } from "@/lib/i18n/client";
 import { cn, formatBytes } from "@/lib/utils";
@@ -54,6 +55,33 @@ function attachmentName(
   return asset.assetType === "userUploaded" && asset.fileName
     ? asset.fileName
     : t(`preview.attachments.types.${asset.assetType}`);
+}
+
+function AttachmentAge({ date }: { date: Date }) {
+  const { i18n } = useTranslation();
+  const [now, setNow] = useState<number | null>(null);
+
+  useEffect(() => {
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  if (now === null) {
+    return null;
+  }
+  const label = formatCompactRelativeTime(date, i18n.language, now);
+  if (!label) {
+    return null;
+  }
+  return (
+    <span
+      className="mr-1 w-16 shrink-0 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground"
+      title={formatLocalDate(date, "PP, p", i18n.language)}
+    >
+      <time dateTime={date.toISOString()}>{label}</time>
+    </span>
+  );
 }
 
 const SPINNER = <LoadingSpinner className="size-4" />;
@@ -313,6 +341,9 @@ export default function AttachmentBox({
                   {formatBytes(asset.size)}
                 </span>
               )}
+              {asset.createdAt ? (
+                <AttachmentAge date={asset.createdAt} />
+              ) : null}
               <IconTooltip label={t("actions.download")}>
                 <Link
                   aria-label={t("actions.download")}

@@ -613,6 +613,7 @@ export const assets = sqliteTable(
     userId: text("userId")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: createdAtField(),
   },
 
   (tb) => [

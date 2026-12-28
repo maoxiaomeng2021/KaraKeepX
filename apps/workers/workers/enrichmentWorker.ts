@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { eq } from "drizzle-orm";
+import { and, desc, eq, like } from "drizzle-orm";
 
 import { db } from "@karakeep/db";
 import {
@@ -19,6 +19,7 @@ import {
   ASSET_TYPES,
   createWxmpClient,
   EnrichmentQueue,
+  getAssetSize,
   getStoredIntegrationsConfig,
   newAssetId,
   OpenAIQueue,
@@ -1564,14 +1565,58 @@ async function completeTextStage2AndDispatchStage4(
   }
 }
 
+async function findReusableStage2Video(input: {
+  bookmarkId: string;
+  userId: string;
+  provider: string;
+}) {
+  const enrichment = await db.query.bookmarkEnrichments.findFirst({
+    where: eq(bookmarkEnrichments.bookmarkId, input.bookmarkId),
+  });
+  if (
+    !enrichment ||
+    enrichment.provider !== input.provider ||
+    enrichment.status !== "completed" ||
+    !enrichment.contentType?.startsWith("video/")
+  ) {
+    return null;
+  }
+
+  const asset = await db.query.assets.findFirst({
+    where: and(
+      eq(assets.bookmarkId, input.bookmarkId),
+      eq(assets.userId, input.userId),
+      eq(assets.assetType, AssetTypes.LINK_VIDEO),
+      like(assets.fileName, "stage3-source.%"),
+    ),
+    orderBy: [desc(assets.createdAt), desc(assets.id)],
+  });
+  if (!asset) {
+    return null;
+  }
+
+  try {
+    const size = await getAssetSize({
+      userId: input.userId,
+      assetId: asset.id,
+    });
+    if (size <= 0) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+  return asset;
+}
+
 async function runEnrichment(job: DequeuedJob<ZEnrichmentRequest>) {
   const { bookmarkId, provider, pipelineRunId } = job.data;
-  const jobRowId = await upsertJobRow(bookmarkId, provider);
   addLogFields<"enrichmentWorker.run">({
     "bookmark.id": bookmarkId,
     "enrichment.provider": provider,
   });
 
+  let jobRowId: string | null = null;
   let stage2Completed = false;
   try {
     if (pipelineRunId) {
@@ -1588,6 +1633,74 @@ async function runEnrichment(job: DequeuedJob<ZEnrichmentRequest>) {
 
     const details = await getBookmarkDetails(bookmarkId);
     const integrations = await getStoredIntegrationsConfig(db);
+    const reusableVideo = await findReusableStage2Video({
+      bookmarkId,
+      userId: details.userId,
+      provider,
+    });
+    if (reusableVideo) {
+      stage2Completed = true;
+      if (pipelineRunId) {
+        await completePipelineStage({
+          runId: pipelineRunId,
+          stage: 2,
+          status: "cancelled",
+          output: {
+            skipped: true,
+            reason: "阶段二视频提取已成功，复用已有视频，不再重新下载",
+            provider,
+            reusedAssetId: reusableVideo.id,
+            fileName: reusableVideo.fileName,
+            contentType: reusableVideo.contentType,
+            sizeBytes: reusableVideo.size,
+          },
+        });
+      }
+      logger.info(
+        `[Enrichment][${job.id}] Skipping Stage 2 download; reusing video asset ${reusableVideo.id} for bookmark ${bookmarkId}`,
+      );
+
+      if (integrations.videocaptioner) {
+        try {
+          await Stage3Queue.enqueue(
+            {
+              bookmarkId,
+              provider: "videocaptioner-rpc",
+              pipelineRunId,
+              reusedVideoAssetId: reusableVideo.id,
+            },
+            {
+              priority: job.priority,
+              groupId: details.userId,
+              idempotencyKey: `stage3:${bookmarkId}:${job.id}`,
+            },
+          );
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : String(error);
+          logger.error(
+            `[Enrichment][${job.id}] Failed to enqueue Stage 3 job for bookmark ${bookmarkId}: ${message}`,
+          );
+          if (pipelineRunId) {
+            await failPipelineStage({
+              runId: pipelineRunId,
+              stage: 3,
+              error,
+            }).catch(() => undefined);
+          }
+          throw new Error(`阶段三入队失败: ${message}`);
+        }
+      } else if (pipelineRunId) {
+        await skipRemainingPipelineStages({
+          runId: pipelineRunId,
+          fromStage: 3,
+          reason: "VideoCaptioner RPC 未配置，已跳过阶段 3/4",
+        });
+      }
+      return;
+    }
+
+    jobRowId = await upsertJobRow(bookmarkId, provider);
     if (!integrations.wxmp) {
       throw new Error("wxmp 尚未在管理员页面配置");
     }
@@ -1625,11 +1738,13 @@ async function runEnrichment(job: DequeuedJob<ZEnrichmentRequest>) {
         error,
       }).catch(() => undefined);
     }
-    await updateJob(jobRowId, {
-      status: "failed",
-      error: message,
-      stage: "failed",
-    }).catch(() => undefined);
+    if (jobRowId) {
+      await updateJob(jobRowId, {
+        status: "failed",
+        error: message,
+        stage: "failed",
+      }).catch(() => undefined);
+    }
     addLogFields<"enrichmentWorker.run">({
       "enrichment.status": "failed",
     });

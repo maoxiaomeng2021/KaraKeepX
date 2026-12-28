@@ -757,6 +757,13 @@
       "when": 1798423019761,
       "tag": "0107_add_oauth_provider",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "6",
+      "when": 1798452970354,
+      "tag": "0108_add_asset_created_at",
+      "breakpoints": true
     }
   ]
 }

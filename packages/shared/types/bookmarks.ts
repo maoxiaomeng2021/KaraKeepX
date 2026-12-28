@@ -118,6 +118,7 @@ export const zAssetSchema = z.object({
   assetType: zAssetTypesSchema,
   fileName: z.string().nullish(),
   size: z.number().nullish(),
+  createdAt: z.date().nullish(),
 });
 
 export const zBookmarkedLinkSchema = z.object({
@@ -202,6 +203,9 @@ export const zBareBookmarkSchema = z.object({
   summary: z.string().nullish(),
   source: zBookmarkSourceSchema.nullish(),
   userId: z.string(),
+  pipelineStatus: z
+    .enum(["running", "completed", "failed", "cancelled"])
+    .nullish(),
 });
 
 export type ZBareBookmark = z.infer<typeof zBareBookmarkSchema>;

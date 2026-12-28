@@ -136,6 +136,7 @@ describe("getBookmarkRefreshInterval", () => {
     createdAt: Date;
     modifiedAt: Date | null;
     crawlStatus: "pending" | "success";
+    pipelineStatus?: "running" | "completed";
   }) =>
     ({
       id: "bookmark",
@@ -143,6 +144,7 @@ describe("getBookmarkRefreshInterval", () => {
       modifiedAt: opts.modifiedAt,
       taggingStatus: "success",
       summarizationStatus: "success",
+      pipelineStatus: opts.pipelineStatus,
       content: {
         type: BookmarkTypes.LINK,
         url: "https://example.com",
@@ -187,5 +189,19 @@ describe("getBookmarkRefreshInterval", () => {
         link({ createdAt: now, modifiedAt: now, crawlStatus: "success" }),
       ),
     ).toBe(false);
+  });
+
+  it("keeps polling after crawl success while the custom pipeline is running", () => {
+    const now = new Date();
+    expect(
+      getBookmarkRefreshInterval(
+        link({
+          createdAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
+          modifiedAt: now,
+          crawlStatus: "success",
+          pipelineStatus: "running",
+        }),
+      ),
+    ).toBe(1000);
   });
 });

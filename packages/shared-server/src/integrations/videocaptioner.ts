@@ -120,6 +120,7 @@ export async function checkVideoCaptionerOnline(
 }
 
 const TASK_REQUEST_TIMEOUT_MS = 30_000;
+const TASK_UPLOAD_TIMEOUT_MS = 10 * 60_000;
 const TASK_POLL_TIMEOUT_MS = 15_000;
 const TASK_FILE_TIMEOUT_MS = 10 * 60_000;
 
@@ -214,6 +215,55 @@ export async function createVideoCaptionerUrlTask(
     ? zVideoCaptionerTaskSchema.parse(parsedBody.task)
     : await getVideoCaptionerTask(input.baseUrl, parsedBody.task_id, fetchImpl);
   return { taskId: parsedBody.task_id, task };
+}
+
+export async function createVideoCaptionerUploadTask(
+  input: {
+    baseUrl: string;
+    file: Buffer;
+    fileName: string;
+    contentType: string;
+    traceId: string;
+    language?: string;
+  },
+  fetchImpl: FetchLike = fetch,
+): Promise<{ taskId: number; task: VideoCaptionerTask }> {
+  const baseUrl = normalizeVideoCaptionerBaseUrl(input.baseUrl);
+  const form = new FormData();
+  form.append(
+    "files",
+    new Blob([new Uint8Array(input.file)], { type: input.contentType }),
+    input.fileName,
+  );
+  form.append("language", input.language ?? "zh");
+  form.append("traceId", input.traceId);
+  const response = await fetchImpl(`${baseUrl}/api/tasks/upload`, {
+    method: "POST",
+    body: form,
+    signal: AbortSignal.timeout(TASK_UPLOAD_TIMEOUT_MS),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || !body || typeof body !== "object") {
+    throw videoCaptionerTaskError(response.status, body);
+  }
+  const parsedBody = body as {
+    success?: boolean;
+    task_id?: number;
+    task?: unknown;
+    tasks?: (Record<string, unknown> & { task_id?: number })[];
+    error?: string;
+    message?: string;
+  };
+  const taskId = parsedBody.tasks?.[0]?.task_id ?? parsedBody.task_id;
+  if (!parsedBody.success || typeof taskId !== "number") {
+    throw videoCaptionerTaskError(response.status, body);
+  }
+  const returnedTask = parsedBody.task ?? parsedBody.tasks?.[0];
+  const task =
+    returnedTask && typeof returnedTask === "object" && "state" in returnedTask
+      ? zVideoCaptionerTaskSchema.parse(returnedTask)
+      : await getVideoCaptionerTask(input.baseUrl, taskId, fetchImpl);
+  return { taskId, task };
 }
 
 export async function getVideoCaptionerTask(

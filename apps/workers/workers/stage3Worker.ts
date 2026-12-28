@@ -16,6 +16,7 @@ import {
   addLogFields,
   ASSET_TYPES,
   createPresignedMinioGetUrl,
+  createVideoCaptionerUploadTask,
   createVideoCaptionerUrlTask,
   fetchVideoCaptionerFile,
   getStoredIntegrationsConfig,
@@ -23,6 +24,7 @@ import {
   newAssetId,
   OpenAIQueue,
   QuotaService,
+  readAsset,
   saveAssetFromFile,
   silentDeleteAsset,
   Stage3Queue,
@@ -178,8 +180,8 @@ async function updateStage3Job(
 async function prepareStage3JobRow(input: {
   bookmarkId: string;
   provider: string;
-  bucket: string;
-  objectKey: string;
+  bucket: string | null;
+  objectKey: string | null;
   traceId: string;
 }): Promise<{
   jobRowId: string;
@@ -357,7 +359,7 @@ export class Stage3Worker {
 }
 
 async function runStage3(job: DequeuedJob<ZStage3Request>) {
-  const { bookmarkId, provider, pipelineRunId } = job.data;
+  const { bookmarkId, provider, pipelineRunId, reusedVideoAssetId } = job.data;
   addLogFields<"stage3Worker.run">({
     "bookmark.id": bookmarkId,
     "stage3.provider": provider,
@@ -398,6 +400,41 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
       throw new Error(`书签不存在: ${bookmarkId}`);
     }
 
+    let reusedVideo: {
+      data: Buffer;
+      contentType: string;
+      fileName: string;
+    } | null = null;
+    if (reusedVideoAssetId) {
+      const assetRow = await db.query.assets.findFirst({
+        where: and(
+          eq(assets.id, reusedVideoAssetId),
+          eq(assets.bookmarkId, bookmarkId),
+          eq(assets.userId, bookmark.userId),
+        ),
+      });
+      if (!assetRow || assetRow.assetType !== AssetTypes.LINK_VIDEO) {
+        throw new Error(`复用的阶段二视频附件不存在: ${reusedVideoAssetId}`);
+      }
+      const stored = await readAsset({
+        userId: bookmark.userId,
+        assetId: reusedVideoAssetId,
+      });
+      if (stored.asset.byteLength === 0) {
+        throw new Error(`复用的阶段二视频附件为空: ${reusedVideoAssetId}`);
+      }
+      reusedVideo = {
+        data: stored.asset,
+        contentType:
+          assetRow.contentType ?? stored.metadata.contentType ?? "video/mp4",
+        fileName:
+          assetRow.fileName ?? stored.metadata.fileName ?? "stage3-source.mp4",
+      };
+      logger.info(
+        `[Stage3][${job.id}] Reusing cached local video asset ${reusedVideoAssetId} for bookmark ${bookmarkId}`,
+      );
+    }
+
     const integrations = await getStoredIntegrationsConfig(db);
     if (!integrations.minio) {
       throw new Error("MinIO 尚未在管理员页面配置");
@@ -410,8 +447,8 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
     const prepared = await prepareStage3JobRow({
       bookmarkId,
       provider,
-      bucket: enrichment.bucket,
-      objectKey: enrichment.objectKey,
+      bucket: reusedVideo ? null : enrichment.bucket,
+      objectKey: reusedVideo ? null : enrichment.objectKey,
       traceId,
     });
     jobRowId = prepared.jobRowId;
@@ -438,17 +475,29 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
     }
 
     if (!rpcTaskId) {
-      presignedUrl = await createPresignedMinioGetUrl(
-        integrations.minio,
-        enrichment.objectKey,
-        RPC_PRESIGN_TTL_SEC,
-      );
-      const created = await createVideoCaptionerUrlTask({
-        baseUrl: integrations.videocaptioner.baseUrl,
-        url: presignedUrl,
-        traceId: prepared.traceId,
-        language: "zh",
-      });
+      let created: { taskId: number; task: VideoCaptionerTask };
+      if (reusedVideo) {
+        created = await createVideoCaptionerUploadTask({
+          baseUrl: integrations.videocaptioner.baseUrl,
+          file: reusedVideo.data,
+          fileName: reusedVideo.fileName,
+          contentType: reusedVideo.contentType,
+          traceId: prepared.traceId,
+          language: "zh",
+        });
+      } else {
+        presignedUrl = await createPresignedMinioGetUrl(
+          integrations.minio,
+          enrichment.objectKey,
+          RPC_PRESIGN_TTL_SEC,
+        );
+        created = await createVideoCaptionerUrlTask({
+          baseUrl: integrations.videocaptioner.baseUrl,
+          url: presignedUrl,
+          traceId: prepared.traceId,
+          language: "zh",
+        });
+      }
       rpcTaskId = created.taskId;
       await updateStage3Job(jobRowId, {
         status: "processing",
@@ -573,7 +622,10 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
     }
 
     const videoExt = safeVideoExtension(
-      enrichment.fileName ?? task.video_path ?? enrichment.objectKey,
+      reusedVideo?.fileName ??
+        enrichment.fileName ??
+        task.video_path ??
+        enrichment.objectKey,
     );
     const sourcePath = path.join(tempDir, `stage3-source${videoExt}`);
     let sourceSize: number | null = null;
@@ -587,9 +639,16 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
         );
       } catch (error) {
         logger.warn(
-          `[Stage3][${job.id}] 从 RPC 下载源视频失败，改用 MinIO 链接: ${error instanceof Error ? error.message : String(error)}`,
+          `[Stage3][${job.id}] 从 RPC 下载源视频失败，将改用本地缓存视频或 MinIO 链接: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
+    }
+    if (sourceSize === null && reusedVideo) {
+      await fs.promises.writeFile(sourcePath, reusedVideo.data);
+      sourceSize = reusedVideo.data.byteLength;
+      logger.info(
+        `[Stage3][${job.id}] Reused cached video bytes for bookmark ${bookmarkId}`,
+      );
     }
     if (sourceSize === null) {
       presignedUrl ??= await createPresignedMinioGetUrl(
@@ -717,9 +776,10 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
         fileName: enrichment.fileName ?? null,
         sizeBytes: enrichment.sizeBytes ?? null,
         sha256: enrichment.sha256 ?? null,
+        reusedVideoAssetId: reusedVideoAssetId ?? null,
       },
       videocaptioner: {
-        mode: "rpc-url",
+        mode: reusedVideo ? "rpc-upload" : "rpc-url",
         rpcTaskId,
         rpcTraceId: task.trace_id ?? prepared.traceId,
         rpcState: task.state,

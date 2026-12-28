@@ -22,6 +22,7 @@ import {
   AssetTypes,
   bookmarkAssets,
   bookmarkLinks,
+  bookmarkPipelineRuns,
   bookmarks,
   bookmarksInLists,
   bookmarkTags,
@@ -115,6 +116,7 @@ interface HydrateBookmarkInput {
     assetType: AssetTypes;
     fileName: string | null;
     size: number;
+    createdAt: Date;
   }[];
   tags: (typeof bookmarkTags.$inferSelect & { attachedBy: "ai" | "human" })[];
   htmlContent: string | null;
@@ -223,6 +225,7 @@ function hydrateZBookmark({
       assetType: mapDBAssetTypeToUserType(a.assetType),
       fileName: a.fileName,
       size: a.size,
+      createdAt: a.createdAt,
     })),
     firstCreatedAt: bookmark.dbCreatedAt,
     ...bookmark,
@@ -380,10 +383,19 @@ export class Bookmark extends BareBookmark {
         message: "Bookmark not found",
       });
     }
-    return Bookmark.fromData(
-      ctx,
-      await Bookmark.toZodSchema(bookmark, includeContent),
-    );
+    const zBookmark = await Bookmark.toZodSchema(bookmark, includeContent);
+    const latestPipeline = await ctx.db.query.bookmarkPipelineRuns.findFirst({
+      where: eq(bookmarkPipelineRuns.bookmarkId, bookmarkId),
+      columns: { status: true },
+      orderBy: [
+        desc(bookmarkPipelineRuns.startedAt),
+        desc(bookmarkPipelineRuns.id),
+      ],
+    });
+    if (latestPipeline) {
+      zBookmark.pipelineStatus = latestPipeline.status;
+    }
+    return Bookmark.fromData(ctx, zBookmark);
   }
 
   static fromData(ctx: AuthedContext, data: ZBookmark) {
@@ -786,6 +798,7 @@ export class Bookmark extends BareBookmark {
                 assetType: assets.assetType,
                 fileName: assets.fileName,
                 size: assets.size,
+                createdAt: assets.createdAt,
               })
               .from(assets)
               .where(inArray(assets.bookmarkId, bookmarkIds)),

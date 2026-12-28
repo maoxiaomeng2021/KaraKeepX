@@ -255,6 +255,7 @@ export class Asset {
       assetType: mapDBAssetTypeToUserType(updatedAsset.assetType),
       fileName: updatedAsset.fileName,
       size: updatedAsset.size,
+      createdAt: updatedAsset.createdAt,
     };
   }
 

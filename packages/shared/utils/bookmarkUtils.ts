@@ -56,7 +56,10 @@ export function isBookmarkStillLoading(bookmark: ZBookmark) {
 export function getBookmarkRefreshInterval(
   bookmark: ZBookmark,
 ): number | false {
-  if (!isBookmarkStillLoading(bookmark)) {
+  if (
+    !isBookmarkStillLoading(bookmark) &&
+    bookmark.pipelineStatus !== "running"
+  ) {
     return false;
   }
 

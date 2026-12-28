@@ -341,6 +341,7 @@ export const zStage3RequestSchema = z.object({
   bookmarkId: z.string(),
   provider: z.string().default("videocaptioner-rpc"),
   pipelineRunId: z.string().optional(),
+  reusedVideoAssetId: z.string().optional(),
 });
 export type ZStage3Request = z.infer<typeof zStage3RequestSchema>;
 
