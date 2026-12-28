@@ -130,14 +130,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download Android artifact
-        uses: actions/download-artifact@v4.6.2
+        uses: actions/download-artifact@v4.3.0
         with:
           name: karakeep-android
           path: release-assets
 
       - name: Download macOS artifact
         continue-on-error: true
-        uses: actions/download-artifact@v4.6.2
+        uses: actions/download-artifact@v4.3.0
         with:
           name: karakeep-macos
           path: release-assets
