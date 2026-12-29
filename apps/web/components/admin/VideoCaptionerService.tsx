@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AdminCard } from "@/components/admin/AdminCard";
 import { AdminPagination } from "@/components/admin/AdminPagination";
 import type { BadgeProps } from "@/components/ui/badge";
@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { toast } from "@/components/ui/sonner";
 import { useTranslation } from "@/lib/i18n/client";
+import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2, RefreshCw, Video } from "lucide-react";
 
@@ -59,6 +60,69 @@ function taskBadgeVariant(state: string): BadgeProps["variant"] {
   return "outline";
 }
 
+function ClampableText({
+  text,
+  lines,
+  className,
+}: {
+  text: string;
+  lines: 2 | 3;
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  const textId = useId();
+  const textRef = useRef<HTMLParagraphElement>(null);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [canExpand, setCanExpand] = useState(false);
+
+  useEffect(() => {
+    if (isExpanded) {
+      return;
+    }
+    const element = textRef.current;
+    if (!element) {
+      return;
+    }
+
+    const updateOverflow = () =>
+      setCanExpand(element.scrollHeight > element.clientHeight + 1);
+    updateOverflow();
+
+    const observer = new ResizeObserver(updateOverflow);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [isExpanded, text]);
+
+  return (
+    <div className={cn("min-w-0", className)}>
+      <p
+        id={textId}
+        ref={textRef}
+        className={cn(
+          "whitespace-pre-wrap [overflow-wrap:anywhere]",
+          !isExpanded && (lines === 2 ? "line-clamp-2" : "line-clamp-3"),
+          isExpanded && "max-h-64 overflow-y-auto pe-1",
+        )}
+      >
+        {text}
+      </p>
+      {(canExpand || isExpanded) && (
+        <Button
+          type="button"
+          variant="link"
+          size="none"
+          className="mt-1 h-auto p-0 text-xs font-medium"
+          aria-controls={textId}
+          aria-expanded={isExpanded}
+          onClick={() => setIsExpanded((expanded) => !expanded)}
+        >
+          {isExpanded ? t("actions.collapse") : t("actions.expand")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function CaptionerTaskRow({ task }: { task: VideoCaptionerTaskSummary }) {
   const { t } = useTranslation();
   const artifacts = [
@@ -86,39 +150,41 @@ function CaptionerTaskRow({ task }: { task: VideoCaptionerTaskSummary }) {
   const completedAt = formatTaskTime(task.completedAt);
 
   return (
-    <div className="rounded-lg border bg-background/50 p-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium">RPC #{task.taskId}</span>
-            {task.sourceType ? (
-              <Badge variant="outline">{task.sourceType}</Badge>
-            ) : null}
-          </div>
-          {task.traceId || task.bookmarkId ? (
-            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-              {task.traceId ? (
-                <code className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 font-mono">
-                  {t("admin.video_captioner_service.task_trace_id")}:{" "}
-                  {task.traceId}
-                </code>
-              ) : null}
-              {task.bookmarkId ? (
-                <code className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 font-mono">
-                  {t("admin.video_captioner_service.task_bookmark_id")}:{" "}
-                  {task.bookmarkId}
-                </code>
-              ) : null}
-            </div>
+    <div className="min-w-0 rounded-lg border bg-background/50 p-3">
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="shrink-0 font-medium">RPC #{task.taskId}</span>
+          {task.sourceType ? (
+            <Badge variant="outline" className="min-w-0 truncate">
+              {task.sourceType}
+            </Badge>
           ) : null}
         </div>
-        <Badge variant={taskBadgeVariant(task.state)}>
+        <Badge
+          variant={taskBadgeVariant(task.state)}
+          className="shrink-0 whitespace-nowrap"
+        >
           {t(
             `admin.video_captioner_service.task_state_${task.state}`,
             task.state,
           )}
         </Badge>
       </div>
+      {task.traceId || task.bookmarkId ? (
+        <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+          {task.traceId ? (
+            <code className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 font-mono">
+              {t("admin.video_captioner_service.task_trace_id")}: {task.traceId}
+            </code>
+          ) : null}
+          {task.bookmarkId ? (
+            <code className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 font-mono">
+              {t("admin.video_captioner_service.task_bookmark_id")}:{" "}
+              {task.bookmarkId}
+            </code>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="mt-3 flex items-center gap-3">
         <Progress value={task.progress} className="h-2 flex-1" />
@@ -127,26 +193,42 @@ function CaptionerTaskRow({ task }: { task: VideoCaptionerTaskSummary }) {
         </span>
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span>
           {t("admin.video_captioner_service.task_duration")}:{" "}
           {formatDuration(task.durationMs)}
         </span>
-        {task.message ? <span>{task.message}</span> : null}
+        {task.message ? (
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            {task.message}
+          </span>
+        ) : null}
         {createdAt ? <span>{createdAt}</span> : null}
         {completedAt ? <span>→ {completedAt}</span> : null}
       </div>
 
       {task.error ? (
-        <p className="mt-2 break-words text-xs text-destructive">
-          {task.error}
-        </p>
+        <div className="mt-2 flex min-w-0 items-start gap-2 rounded-md border border-destructive/25 bg-destructive/5 px-3 py-2 text-destructive">
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+          <ClampableText
+            text={task.error}
+            lines={3}
+            className="min-w-0 flex-1 text-xs text-destructive"
+          />
+        </div>
       ) : null}
       {task.summaryError ? (
-        <p className="mt-2 break-words text-xs text-destructive">
-          {t("admin.video_captioner_service.task_summary_error")}:{" "}
-          {task.summaryError}
-        </p>
+        <div className="mt-2 min-w-0 rounded-md border border-destructive/25 bg-destructive/5 px-3 py-2">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-destructive">
+            <AlertCircle className="size-3.5 shrink-0" />
+            <span>{t("admin.video_captioner_service.task_summary_error")}</span>
+          </div>
+          <ClampableText
+            text={task.summaryError}
+            lines={3}
+            className="mt-1 text-xs text-destructive"
+          />
+        </div>
       ) : null}
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -169,13 +251,16 @@ function CaptionerTaskRow({ task }: { task: VideoCaptionerTaskSummary }) {
       </div>
 
       {task.summaryPreview ? (
-        <p
-          className="mt-2 line-clamp-3 break-words text-xs text-muted-foreground"
-          title={task.summaryPreview}
-        >
-          {t("admin.video_captioner_service.task_summary_preview")}:{" "}
-          {task.summaryPreview}
-        </p>
+        <div className="mt-3 min-w-0 rounded-md bg-muted/50 px-3 py-2">
+          <p className="text-[11px] font-medium text-muted-foreground">
+            {t("admin.video_captioner_service.task_summary_preview")}
+          </p>
+          <ClampableText
+            text={task.summaryPreview}
+            lines={2}
+            className="mt-1 text-xs text-foreground/80"
+          />
+        </div>
       ) : null}
     </div>
   );
@@ -329,7 +414,7 @@ export default function VideoCaptionerService() {
     : [];
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4">
       <AdminCard className="space-y-2">
         <div className="flex items-center gap-2">
           <Video className="size-5 text-muted-foreground" />
@@ -426,15 +511,15 @@ export default function VideoCaptionerService() {
         ) : null}
 
         {status?.error ? (
-          <p
+          <ClampableText
+            text={status.error}
+            lines={2}
             className={
               status.online
                 ? "text-sm text-muted-foreground"
                 : "text-sm text-destructive"
             }
-          >
-            {status.error}
-          </p>
+          />
         ) : null}
 
         {statItems.length > 0 ? (
@@ -559,9 +644,11 @@ export default function VideoCaptionerService() {
               ) : null}
             </div>
             {tasksQuery.data.error ? (
-              <p className="text-sm text-destructive">
-                {tasksQuery.data.error}
-              </p>
+              <ClampableText
+                text={tasksQuery.data.error}
+                lines={2}
+                className="text-sm text-destructive"
+              />
             ) : null}
             {tasksQuery.data.tasks.length === 0 ? (
               <p className="text-sm text-muted-foreground">
