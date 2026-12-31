@@ -238,25 +238,33 @@ function useAssetCardContext({
 }
 
 // Keeps the last lines of a card clear of the actions pinned to its corner.
-// Compact bar: two 18px icons + a 16px gap. Expanded: three 20px icons + two
-// 20px gaps. iOS drops the menu icon, since pressing and holding the card opens
-// the menu. Each leaves an extra 8px of breathing room.
-const ACTIONS_CLEARANCE = Platform.OS === "ios" ? 26 : 60;
-const EXPANDED_ACTIONS_CLEARANCE = Platform.OS === "ios" ? 68 : 108;
+// Compact bar: copy + star + (Android) menu — three 18px icons + two 16px gaps.
+// Expanded: copy + star + share + (Android) menu — four 20px icons + three 20px
+// gaps. iOS drops the menu icon, since pressing and holding the card opens the
+// menu. Each leaves an extra 8px of breathing room.
+const ACTIONS_CLEARANCE = Platform.OS === "ios" ? 60 : 94;
+const EXPANDED_ACTIONS_CLEARANCE = Platform.OS === "ios" ? 108 : 148;
 
 function CardActions({
   actions,
+  bookmarkId,
   compact,
   itemName,
 }: {
   actions: BookmarkActionController;
+  bookmarkId: string;
   compact?: boolean;
   itemName?: string;
 }) {
   return (
     // Same height as the tag row, so the icons share its centre line.
     <View className="absolute bottom-3 right-3 h-[22px] justify-center">
-      <ActionBar actions={actions} compact={compact} itemName={itemName} />
+      <ActionBar
+        actions={actions}
+        bookmarkId={bookmarkId}
+        compact={compact}
+        itemName={itemName}
+      />
     </View>
   );
 }
@@ -617,6 +625,7 @@ export default function BookmarkCard({
       overlay={
         <CardActions
           actions={actions}
+          bookmarkId={bookmark.id}
           itemName={ctx?.title}
           compact={settings.bookmarkLayout === "list"}
         />

@@ -791,10 +791,7 @@ function CompactView({
           !isBulkEditEnabled && "z-[60]",
         )}
       >
-        <BookmarkIdCopyButton
-          bookmarkId={bookmark.id}
-          className="hidden sm:inline-flex"
-        />
+        <BookmarkIdCopyButton bookmarkId={bookmark.id} />
         <CardToolbar bookmark={bookmark} inline starOnly />
         {/* A phone row can't fit these next to the title while selecting */}
         <div className={cn(isBulkEditEnabled && "max-sm:hidden")}>
