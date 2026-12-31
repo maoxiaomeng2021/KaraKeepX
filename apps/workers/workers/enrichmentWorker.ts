@@ -17,6 +17,8 @@ import {
 import {
   addLogFields,
   ASSET_TYPES,
+  BugPkApiError,
+  createBugPkClient,
   createWxmpClient,
   EnrichmentQueue,
   getStoredIntegrationsConfig,
@@ -54,6 +56,11 @@ import {
   extractBilibiliPageNumber,
   resolveBilibiliVideoUrl,
 } from "./crawler/parseProviders/bilibili/url";
+import {
+  BugPkMediaError,
+  downloadBugPkVideo,
+  selectBugPkVideoCandidates,
+} from "./enrichment/bugpkMedia";
 import { workerStatsCounter } from "../metrics";
 import {
   completePipelineStage,
@@ -94,6 +101,14 @@ type EnrichmentStatus =
   | "completed"
   | "failed";
 
+interface ResolverAttempt {
+  resolver: "bugpk" | "wxmp";
+  ok: boolean;
+  requestId: string | null;
+  durationMs: number;
+  error?: string;
+}
+
 interface EnrichmentContext {
   job: DequeuedJob<ZEnrichmentRequest>;
   jobRowId: string;
@@ -107,7 +122,8 @@ interface EnrichmentContext {
   bannerAssetId: string | null;
   pipelineRunId?: string;
   integrations: IntegrationsConfig;
-  wxmp: WxmpClient;
+  wxmp: WxmpClient | null;
+  resolverAttempts: ResolverAttempt[];
   onStage2Completed: () => void;
 }
 
@@ -124,12 +140,14 @@ type ProviderEnrichmentResult =
       kind: "video";
       wxmpTaskId: string | null;
       localVideoPath: string;
+      cleanupPaths?: string[];
       stage2Output: Record<string, unknown>;
     }
   | {
       kind: "text";
       wxmpTaskId: string | null;
       transcript: string;
+      cleanupPaths?: string[];
       stage2Output: Record<string, unknown>;
     };
 
@@ -242,6 +260,15 @@ async function reportStage2(
       ...(input.output !== undefined ? { outputJson: input.output } : {}),
     });
   }
+}
+
+function requireWxmp(ctx: EnrichmentContext): WxmpClient {
+  if (!ctx.wxmp) {
+    throw new Error(
+      "wxmp 尚未在管理员页面配置，且 BugPk 未配置或解析失败，无法完成阶段 2",
+    );
+  }
+  return ctx.wxmp;
 }
 
 function mapWxmpResultPath(resultPath: string): string {
@@ -691,17 +718,17 @@ async function upsertStage3TextJob(input: {
 async function enrichWechatChannels(
   ctx: EnrichmentContext,
 ): Promise<ProviderEnrichmentResult> {
-  const profile = await ctx.wxmp.resolveVideoProfile(ctx.url);
+  const profile = await requireWxmp(ctx).resolveVideoProfile(ctx.url);
   const queueItem = wxmpQueueItemFromProfile(profile);
   if (!queueItem) {
     throw new Error("wxmp 没有返回可下载的视频地址");
   }
 
   let wxmpTaskId: string | undefined = (
-    await ctx.wxmp.enqueueDownload(queueItem)
+    await requireWxmp(ctx).enqueueDownload(queueItem)
   )[0];
   if (!wxmpTaskId) {
-    const queue = await ctx.wxmp.getQueueRaw();
+    const queue = await requireWxmp(ctx).getQueueRaw();
     const existing = queue.tasks.find(
       (task) =>
         (queueItem.work_id && task.work_id === queueItem.work_id) ||
@@ -742,7 +769,7 @@ async function enrichWechatChannels(
 
   while (Date.now() < deadline) {
     ctx.job.abortSignal.throwIfAborted();
-    const queue = await ctx.wxmp.getQueueRaw();
+    const queue = await requireWxmp(ctx).getQueueRaw();
     const task = queue.tasks.find((candidate) => candidate.id === wxmpTaskId);
     if (!task) {
       await sleep(POLL_INTERVAL_MS, ctx.job.abortSignal);
@@ -799,7 +826,7 @@ async function enrichWechatChannels(
 async function enrichWechatOfficialAccount(
   ctx: EnrichmentContext,
 ): Promise<ProviderEnrichmentResult> {
-  const started = await ctx.wxmp.startWechatArticleDownload(ctx.url);
+  const started = await requireWxmp(ctx).startWechatArticleDownload(ctx.url);
   const wxmpTaskId = started.taskId;
   await reportStage2(ctx, {
     status: "downloading",
@@ -815,7 +842,8 @@ async function enrichWechatOfficialAccount(
   let downloadedPath: string | null = null;
   while (Date.now() < deadline) {
     ctx.job.abortSignal.throwIfAborted();
-    const task = await ctx.wxmp.getWechatArticleDownloadStatus(wxmpTaskId);
+    const task =
+      await requireWxmp(ctx).getWechatArticleDownloadStatus(wxmpTaskId);
     if (task.status === "failed" || task.status === "cancelled") {
       const detail = task.error ?? task.current ?? task.status;
       throw new Error(`wxmp 公众号文章下载失败: ${detail}`);
@@ -1066,7 +1094,7 @@ async function enrichBilibili(
   const resolvedUrl = await resolveBilibiliVideoUrl(ctx.url, {
     abortSignal: ctx.job.abortSignal,
   });
-  const detected = await ctx.wxmp.detectBilibiliUrl(resolvedUrl);
+  const detected = await requireWxmp(ctx).detectBilibiliUrl(resolvedUrl);
   if (detected.type !== "single") {
     throw new Error(
       `目前仅支持单个 Bilibili 视频链接，检测到类型: ${detected.type ?? "unknown"}`,
@@ -1083,7 +1111,7 @@ async function enrichBilibili(
     );
   }
   const isMultiPage = (detected.page_count ?? 1) > 1;
-  await ctx.wxmp.startBilibiliDownload(
+  await requireWxmp(ctx).startBilibiliDownload(
     resolvedUrl,
     isMultiPage || page > 1 ? [page] : undefined,
   );
@@ -1100,7 +1128,7 @@ async function enrichBilibili(
   let finished = false;
   while (Date.now() < deadline) {
     ctx.job.abortSignal.throwIfAborted();
-    const progress = await ctx.wxmp.getBilibiliProgress();
+    const progress = await requireWxmp(ctx).getBilibiliProgress();
     if (progress.status === "completed") {
       finished = true;
       break;
@@ -1130,7 +1158,7 @@ async function enrichBilibili(
     throw new Error("等待 wxmp Bilibili 下载超时");
   }
 
-  const history = await ctx.wxmp.listBilibiliHistory();
+  const history = await requireWxmp(ctx).listBilibiliHistory();
   const pageTag = `_P${String(page).padStart(2, "0")}_`;
   const item = history.find((entry) => {
     if (entry.bvid?.toLowerCase() !== bvid.toLowerCase() || !entry.path) {
@@ -1186,8 +1214,8 @@ async function enrichBilibili(
 async function enrichXiaohongshu(
   ctx: EnrichmentContext,
 ): Promise<ProviderEnrichmentResult> {
-  const detail = await ctx.wxmp.parseXiaohongshuNote(ctx.url);
-  const started = await ctx.wxmp.startXiaohongshuDownload([ctx.url]);
+  const detail = await requireWxmp(ctx).parseXiaohongshuNote(ctx.url);
+  const started = await requireWxmp(ctx).startXiaohongshuDownload([ctx.url]);
   const wxmpTaskId = started.taskId;
   await reportStage2(ctx, {
     status: "downloading",
@@ -1202,7 +1230,8 @@ async function enrichXiaohongshu(
   let downloadedPath: string | null = null;
   while (Date.now() < deadline) {
     ctx.job.abortSignal.throwIfAborted();
-    const task = await ctx.wxmp.getXiaohongshuDownloadStatus(wxmpTaskId);
+    const task =
+      await requireWxmp(ctx).getXiaohongshuDownloadStatus(wxmpTaskId);
     if (task.status === "failed" || task.status === "cancelled") {
       const detailError =
         task.results?.find((item) => item.error)?.error ??
@@ -1236,7 +1265,7 @@ async function enrichXiaohongshu(
   }
 
   if (!downloadedPath && detail.note_id) {
-    const history = await ctx.wxmp.listXiaohongshuHistory();
+    const history = await requireWxmp(ctx).listXiaohongshuHistory();
     const historyItem = history.find(
       (item) => item.note_id === detail.note_id && item.success && item.path,
     );
@@ -1350,21 +1379,247 @@ async function enrichXiaohongshu(
   };
 }
 
+const BUGPK_FIRST_PROVIDERS = new Set<string>([
+  BILIBILI_PROVIDER_ID,
+  XIAOHONGSHU_PROVIDER_ID,
+]);
+
+function recordBugPkLog(
+  ctx: EnrichmentContext,
+  fields: {
+    stage: string;
+    requestId?: string | null;
+    result?: "success" | "failed";
+    error?: string;
+  },
+): void {
+  const logFields: {
+    "bookmark.id": string;
+    "bugpk.stage": string;
+    "bugpk.request_id"?: string;
+    "bugpk.result"?: string;
+  } = {
+    "bookmark.id": ctx.bookmarkId,
+    "bugpk.stage": fields.stage,
+  };
+  if (fields.requestId) {
+    logFields["bugpk.request_id"] = fields.requestId;
+  }
+  if (fields.result) {
+    logFields["bugpk.result"] = fields.result;
+  }
+  addLogFields<"enrichmentWorker.run">(logFields);
+
+  const context = `bookmark=${ctx.bookmarkId} requestId=${fields.requestId ?? "n/a"} stage=${fields.stage}`;
+  if (fields.error) {
+    logger.warn(
+      `[Enrichment][${ctx.job.id}] BugPk ${context} failed: ${fields.error}`,
+    );
+  } else {
+    logger.info(`[Enrichment][${ctx.job.id}] BugPk ${context}`);
+  }
+}
+
+async function tryEnrichWithBugPk(
+  ctx: EnrichmentContext,
+): Promise<ProviderEnrichmentResult | null> {
+  const config = ctx.integrations.bugpk;
+  if (!config || !config.enabled) {
+    return null;
+  }
+
+  const startedAt = Date.now();
+  let requestId: string | null = null;
+  try {
+    ctx.job.abortSignal.throwIfAborted();
+    recordBugPkLog(ctx, { stage: "resolve" });
+    await reportStage2(ctx, {
+      status: "resolving",
+      progress: 8,
+      stage: "bugpk_resolve",
+      output: {
+        provider: ctx.provider,
+        bookmarkId: ctx.bookmarkId,
+        resolver: "bugpk",
+        requestId: null,
+      },
+    });
+
+    const media = await createBugPkClient(config).parseWork(ctx.url, {
+      signal: ctx.job.abortSignal,
+    });
+    requestId = media.requestId;
+    recordBugPkLog(ctx, {
+      stage: "resolved",
+      requestId,
+      result: "success",
+    });
+
+    const candidates = selectBugPkVideoCandidates(media);
+    if (candidates.length === 0) {
+      throw new BugPkMediaError(
+        `BugPk 返回的媒体类型暂不支持直接下载: ${media.type || "unknown"}`,
+        { fallback: true, requestId },
+      );
+    }
+
+    await reportStage2(ctx, {
+      status: "downloading",
+      progress: 20,
+      stage: "bugpk_download",
+      output: {
+        provider: ctx.provider,
+        bookmarkId: ctx.bookmarkId,
+        resolver: "bugpk",
+        requestId,
+        bugpkType: media.type || null,
+        candidateCount: candidates.length,
+      },
+    });
+
+    const maxSizeBytes =
+      serverConfig.crawler.maxVideoDownloadSize > 0
+        ? serverConfig.crawler.maxVideoDownloadSize * 1024 * 1024
+        : 0;
+    const downloaded = await downloadBugPkVideo({
+      candidates,
+      bookmarkId: ctx.bookmarkId,
+      abortSignal: ctx.job.abortSignal,
+      timeoutMs: serverConfig.crawler.downloadVideoTimeout * 1000,
+      maxSizeBytes,
+      requestId,
+    });
+
+    const durationMs = Date.now() - startedAt;
+    recordBugPkLog(ctx, {
+      stage: "downloaded",
+      requestId,
+      result: "success",
+    });
+    addLogFields<"enrichmentWorker.run">({
+      "enrichment.resolver": "bugpk",
+    });
+    ctx.resolverAttempts.push({
+      resolver: "bugpk",
+      ok: true,
+      requestId,
+      durationMs,
+    });
+
+    return {
+      kind: "video",
+      wxmpTaskId: null,
+      localVideoPath: downloaded.filePath,
+      cleanupPaths: [downloaded.filePath],
+      stage2Output: {
+        provider: ctx.provider,
+        bookmarkId: ctx.bookmarkId,
+        resolver: "bugpk",
+        requestId,
+        bugpkType: media.type || null,
+        title:
+          media.title ??
+          cleanText(ctx.bookmarkTitle) ??
+          cleanText(ctx.linkTitle),
+        author: media.authorName,
+        quality: downloaded.candidate.quality ?? media.quality,
+        candidate: {
+          source: downloaded.candidate.source,
+          label: downloaded.candidate.label,
+        },
+        sourceVideo: path.basename(downloaded.filePath),
+        sizeBytes: downloaded.sizeBytes,
+        sha256: downloaded.sha256,
+        durationMs,
+        attempts: ctx.resolverAttempts,
+      },
+    };
+  } catch (error) {
+    if (
+      ctx.job.abortSignal.aborted ||
+      (error instanceof BugPkApiError && error.aborted) ||
+      (error instanceof BugPkMediaError && (!error.fallback || error.aborted))
+    ) {
+      throw error;
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    requestId =
+      requestId ??
+      (error instanceof BugPkApiError ? error.requestId : null) ??
+      (error instanceof BugPkMediaError ? error.requestId : null);
+    const durationMs = Date.now() - startedAt;
+    recordBugPkLog(ctx, {
+      stage: "failed",
+      requestId,
+      result: "failed",
+      error: message,
+    });
+    ctx.resolverAttempts.push({
+      resolver: "bugpk",
+      ok: false,
+      requestId,
+      durationMs,
+      error: message,
+    });
+    if (ctx.pipelineRunId) {
+      await updatePipelineStageProgress({
+        runId: ctx.pipelineRunId,
+        stage: 2,
+        progress: 12,
+        outputJson: {
+          provider: ctx.provider,
+          bookmarkId: ctx.bookmarkId,
+          resolver: "bugpk",
+          requestId,
+          error: message,
+          fallback: "wxmp",
+          attempts: ctx.resolverAttempts,
+        },
+      }).catch(() => undefined);
+    }
+    return null;
+  }
+}
+
 async function enrichByProvider(
   ctx: EnrichmentContext,
 ): Promise<ProviderEnrichmentResult> {
+  if (BUGPK_FIRST_PROVIDERS.has(ctx.provider)) {
+    const bugpkResult = await tryEnrichWithBugPk(ctx);
+    if (bugpkResult) {
+      return bugpkResult;
+    }
+  }
+
+  let result: ProviderEnrichmentResult;
   switch (ctx.provider) {
     case WECHAT_CHANNELS_PROVIDER_ID:
-      return enrichWechatChannels(ctx);
+      result = await enrichWechatChannels(ctx);
+      break;
     case WECHAT_OFFICIAL_ACCOUNT_PROVIDER_ID:
-      return enrichWechatOfficialAccount(ctx);
+      result = await enrichWechatOfficialAccount(ctx);
+      break;
     case BILIBILI_PROVIDER_ID:
-      return enrichBilibili(ctx);
+      result = await enrichBilibili(ctx);
+      break;
     case XIAOHONGSHU_PROVIDER_ID:
-      return enrichXiaohongshu(ctx);
+      result = await enrichXiaohongshu(ctx);
+      break;
     default:
       throw new Error(`不支持的 enrichment provider: ${ctx.provider}`);
   }
+
+  addLogFields<"enrichmentWorker.run">({
+    "enrichment.resolver": "wxmp",
+  });
+  if (ctx.resolverAttempts.length > 0) {
+    result.stage2Output = {
+      ...result.stage2Output,
+      fallbackFrom: "bugpk",
+      attempts: ctx.resolverAttempts,
+    };
+  }
+  return result;
 }
 
 async function uploadVideoAndCompleteStage2(
@@ -1578,9 +1833,6 @@ async function runEnrichment(job: DequeuedJob<ZEnrichmentRequest>) {
 
     const details = await getBookmarkDetails(bookmarkId);
     const integrations = await getStoredIntegrationsConfig(db);
-    if (!integrations.wxmp) {
-      throw new Error("wxmp 尚未在管理员页面配置");
-    }
     const ctx: EnrichmentContext = {
       job,
       jobRowId,
@@ -1594,17 +1846,32 @@ async function runEnrichment(job: DequeuedJob<ZEnrichmentRequest>) {
       bannerAssetId: details.imageAssetId ?? null,
       pipelineRunId,
       integrations,
-      wxmp: createWxmpClient(integrations.wxmp),
+      wxmp: integrations.wxmp ? createWxmpClient(integrations.wxmp) : null,
+      resolverAttempts: [],
       onStage2Completed: () => {
         stage2Completed = true;
       },
     };
 
     const result = await enrichByProvider(ctx);
-    if (result.kind === "video") {
-      await uploadVideoAndCompleteStage2(ctx, result);
-    } else {
-      await completeTextStage2AndDispatchStage4(ctx, result);
+    result.stage2Output = {
+      ...result.stage2Output,
+      bookmarkId: ctx.bookmarkId,
+    };
+    try {
+      if (result.kind === "video") {
+        await uploadVideoAndCompleteStage2(ctx, result);
+      } else {
+        await completeTextStage2AndDispatchStage4(ctx, result);
+      }
+    } finally {
+      for (const cleanupPath of result.cleanupPaths ?? []) {
+        await fs.promises.rm(cleanupPath, { force: true }).catch((error) => {
+          logger.warn(
+            `[Enrichment][${ctx.job.id}] Failed to remove temporary BugPk file ${cleanupPath}: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        });
+      }
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

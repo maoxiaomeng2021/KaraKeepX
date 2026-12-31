@@ -26,6 +26,16 @@ export type WxmpIntegrationConfig = z.infer<
   typeof zWxmpIntegrationConfigSchema
 >;
 
+export const zBugPkIntegrationConfigSchema = z.object({
+  baseUrl: zIntegrationUrl,
+  apiKey: z.string().trim().min(1),
+  enabled: z.boolean().default(true),
+  timeoutMs: z.number().int().min(1_000).max(120_000).default(30_000),
+});
+export type BugPkIntegrationConfig = z.infer<
+  typeof zBugPkIntegrationConfigSchema
+>;
+
 export const zMinioIntegrationConfigSchema = z.object({
   endpoint: zIntegrationUrl,
   bucket: z.string().trim().min(1),
@@ -45,6 +55,7 @@ export type VideoCaptionerIntegrationConfig = z.infer<
 
 export const zIntegrationsConfigSchema = z.object({
   wxmp: zWxmpIntegrationConfigSchema.nullable(),
+  bugpk: zBugPkIntegrationConfigSchema.nullable().default(null),
   minio: zMinioIntegrationConfigSchema.nullable(),
   videocaptioner: zVideoCaptionerIntegrationConfigSchema
     .nullable()
@@ -57,6 +68,15 @@ export const zPublicWxmpIntegrationSchema = z.object({
   baseUrl: z.string(),
   username: z.string(),
   hasPassword: z.boolean(),
+});
+
+export const zPublicBugPkIntegrationSchema = z.object({
+  configured: z.boolean(),
+  baseUrl: z.string(),
+  apiKeyHint: z.string(),
+  hasApiKey: z.boolean(),
+  enabled: z.boolean(),
+  timeoutMs: z.number(),
 });
 
 export const zPublicMinioIntegrationSchema = z.object({
@@ -74,6 +94,7 @@ export const zPublicVideoCaptionerIntegrationSchema = z.object({
 
 export const zPublicIntegrationsConfigSchema = z.object({
   wxmp: zPublicWxmpIntegrationSchema,
+  bugpk: zPublicBugPkIntegrationSchema,
   minio: zPublicMinioIntegrationSchema,
   videocaptioner: zPublicVideoCaptionerIntegrationSchema,
 });
@@ -88,6 +109,25 @@ export const zSaveWxmpIntegrationSchema = z.object({
 });
 export type SaveWxmpIntegrationInput = z.infer<
   typeof zSaveWxmpIntegrationSchema
+>;
+
+export const zSaveBugPkIntegrationSchema = z.object({
+  baseUrl: zIntegrationUrl,
+  apiKey: z.string().optional(),
+  enabled: z.boolean().optional(),
+  timeoutMs: z.number().int().min(1_000).max(120_000).optional(),
+});
+export type SaveBugPkIntegrationInput = z.infer<
+  typeof zSaveBugPkIntegrationSchema
+>;
+
+export const zTestBugPkIntegrationSchema = z.object({
+  baseUrl: zIntegrationUrl.optional(),
+  apiKey: z.string().optional(),
+  timeoutMs: z.number().int().min(1_000).max(120_000).optional(),
+});
+export type TestBugPkIntegrationInput = z.infer<
+  typeof zTestBugPkIntegrationSchema
 >;
 
 export const zSaveMinioIntegrationSchema = z.object({

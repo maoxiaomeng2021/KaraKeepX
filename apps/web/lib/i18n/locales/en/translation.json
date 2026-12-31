@@ -161,7 +161,8 @@
     "load_more": "Load more",
     "copy": "Copy",
     "copied": "Copied",
-    "expand": "Expand"
+    "expand": "Expand",
+    "copy_bookmark_id": "Copy full bookmark ID"
   },
   "highlights": {
     "no_highlights": "You don't have any highlights yet.",
@@ -1226,7 +1227,20 @@
       "create_bucket": "Create bucket",
       "bucket_created": "Bucket created",
       "bucket_exists": "Bucket already exists",
-      "bucket_create_failed": "Failed to create bucket"
+      "bucket_create_failed": "Failed to create bucket",
+      "bugpk_title": "BugPk parsing (preferred)",
+      "bugpk_description": "Stage 2 tries BugPk first and downloads the media directly, falling back to wxmp on failure. Enabled for Bilibili and Xiaohongshu only.",
+      "bugpk_enabled": "Enabled",
+      "bugpk_disabled": "Disabled",
+      "bugpk_base_url": "BugPk API base URL",
+      "bugpk_api_key": "API key",
+      "bugpk_api_key_placeholder": "Enter the BugPk API key",
+      "bugpk_api_key_placeholder_configured": "Configured ({{hint}}) — leave blank to keep",
+      "bugpk_timeout": "Request timeout (seconds)",
+      "bugpk_timeout_hint": "Applies to BugPk parse requests only, 1–120 seconds, default 30.",
+      "bugpk_enable_label": "Enable BugPk-first parsing",
+      "bugpk_enable_hint": "When off, stage 2 goes straight to wxmp while keeping this configuration.",
+      "bugpk_test": "Test BugPk"
     },
     "video_captioner_service": {
       "nav": "VideoCaptioner RPC",
@@ -1804,7 +1818,9 @@
       "bulk_tag_removed_one": "Tag \"{{tag}}\" removed from {{count}} bookmark",
       "bulk_tag_removed_other": "Tag \"{{tag}}\" removed from {{count}} bookmarks",
       "update_banner": "Banner updated",
-      "uploading_banner": "Uploading banner..."
+      "uploading_banner": "Uploading banner...",
+      "bookmark_id_copied": "Bookmark ID copied",
+      "bookmark_id_copy_failed": "Failed to copy bookmark ID"
     },
     "lists": {
       "created": "List created",

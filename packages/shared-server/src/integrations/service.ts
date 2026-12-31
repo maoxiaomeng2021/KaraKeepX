@@ -3,12 +3,15 @@ import { inArray } from "drizzle-orm";
 import type { DB } from "@karakeep/db";
 import { bookmarkWxmpTaskLinks } from "@karakeep/db/schema";
 import type {
+  BugPkIntegrationConfig,
   MinioIntegrationConfig,
   PublicIntegrationsConfig,
   TaskPaginationQuery,
+  SaveBugPkIntegrationInput,
   SaveMinioIntegrationInput,
   SaveVideoCaptionerIntegrationInput,
   SaveWxmpIntegrationInput,
+  TestBugPkIntegrationInput,
   TestMinioIntegrationInput,
   TestVideoCaptionerIntegrationInput,
   TestWxmpIntegrationInput,
@@ -22,12 +25,14 @@ import type {
 
 import {
   getStoredIntegrationsConfig,
+  normalizeBugPkBaseUrl,
   normalizeMinioEndpoint,
   normalizeVideoCaptionerBaseUrl,
   normalizeWxmpBaseUrl,
   saveStoredIntegrationsConfig,
   toPublicIntegrationsConfig,
 } from "./config";
+import { createBugPkClient } from "./bugpk";
 import { ensureMinioBucket, testMinioConnection } from "./minio";
 import {
   checkVideoCaptionerOnline,
@@ -113,6 +118,78 @@ export async function clearWxmpIntegration(
   const next = { ...stored, wxmp: null };
   await saveStoredIntegrationsConfig(db, next);
   return toPublicIntegrationsConfig(next);
+}
+
+function resolveBugPkConfig(
+  stored: BugPkIntegrationConfig | null,
+  overrides: TestBugPkIntegrationInput = {},
+): BugPkIntegrationConfig | null {
+  const baseUrl = overrides.baseUrl
+    ? normalizeBugPkBaseUrl(overrides.baseUrl)
+    : stored?.baseUrl;
+  const apiKey = overrides.apiKey?.trim()
+    ? overrides.apiKey.trim()
+    : stored?.apiKey;
+  if (!baseUrl || !apiKey) {
+    return null;
+  }
+  return {
+    baseUrl,
+    apiKey,
+    enabled: stored?.enabled ?? true,
+    timeoutMs: overrides.timeoutMs ?? stored?.timeoutMs ?? 30_000,
+  };
+}
+
+export async function saveBugPkIntegration(
+  db: DB,
+  input: SaveBugPkIntegrationInput,
+): Promise<PublicIntegrationsConfig> {
+  const stored = await getStoredIntegrationsConfig(db);
+  const config = resolveBugPkConfig(stored.bugpk, input);
+  if (!config) {
+    throw new Error("BugPk API Key 不能为空；首次配置必须填写 API Key");
+  }
+  const next = {
+    ...stored,
+    bugpk: {
+      ...config,
+      baseUrl: normalizeBugPkBaseUrl(config.baseUrl),
+      enabled: input.enabled ?? stored.bugpk?.enabled ?? true,
+      timeoutMs: input.timeoutMs ?? stored.bugpk?.timeoutMs ?? 30_000,
+    },
+  };
+  await saveStoredIntegrationsConfig(db, next);
+  return toPublicIntegrationsConfig(next);
+}
+
+export async function clearBugPkIntegration(
+  db: DB,
+): Promise<PublicIntegrationsConfig> {
+  const stored = await getStoredIntegrationsConfig(db);
+  const next = { ...stored, bugpk: null };
+  await saveStoredIntegrationsConfig(db, next);
+  return toPublicIntegrationsConfig(next);
+}
+
+export async function testBugPkIntegration(
+  db: DB,
+  overrides?: TestBugPkIntegrationInput,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const stored = await getStoredIntegrationsConfig(db);
+  const config = resolveBugPkConfig(stored.bugpk, overrides);
+  if (!config) {
+    return { ok: false, error: "请先填写 BugPk 地址和 API Key" };
+  }
+  try {
+    await createBugPkClient(config).testConnection();
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
 }
 
 export async function saveMinioIntegration(

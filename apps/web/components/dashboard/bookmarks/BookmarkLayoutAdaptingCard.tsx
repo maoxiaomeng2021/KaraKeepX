@@ -43,6 +43,7 @@ import { switchCase } from "@karakeep/shared/utils/switch";
 import BookmarkActionBar, { FavouriteButton } from "./BookmarkActionBar";
 import BookmarkFavicon from "./BookmarkFavicon";
 import BookmarkFormattedCreatedAt from "./BookmarkFormattedCreatedAt";
+import BookmarkIdBadge from "./BookmarkIdBadge";
 import { getDisplayDomain } from "./FooterLinkURL";
 import BookmarkOwnerIcon from "./BookmarkOwnerIcon";
 import {
@@ -159,6 +160,12 @@ function BottomRow({
               •
             </span>
             <BookmarkFormattedCreatedAt createdAt={bookmark.createdAt} />
+          </span>
+          <span className="relative block h-5 shrink-0 pl-4">
+            <span aria-hidden className="absolute left-[5px]">
+              •
+            </span>
+            <BookmarkIdBadge bookmarkId={bookmark.id} />
           </span>
         </div>
       </div>
@@ -817,6 +824,10 @@ function CompactView({
       >
         <BookmarkFormattedCreatedAt createdAt={bookmark.createdAt} />
       </span>
+      <BookmarkIdBadge
+        bookmarkId={bookmark.id}
+        className="hidden shrink-0 sm:inline-flex"
+      />
       <div
         className={cn(
           "relative flex shrink-0 items-center",

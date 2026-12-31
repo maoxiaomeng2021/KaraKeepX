@@ -74,7 +74,11 @@ type EventLogInternal =
       "bookmark.id"?: string;
       "enrichment.provider"?: string;
       "enrichment.status"?: string;
+      "enrichment.resolver"?: string;
       "wxmp.task_id"?: string;
+      "bugpk.request_id"?: string;
+      "bugpk.stage"?: string;
+      "bugpk.result"?: string;
     }
   | {
       ["event.name"]: "stage3Worker.run";

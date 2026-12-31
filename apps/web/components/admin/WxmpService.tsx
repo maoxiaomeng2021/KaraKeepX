@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Progress } from "@/components/ui/progress";
+import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/sonner";
 import { useTranslation } from "@/lib/i18n/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,6 +20,7 @@ import {
   Database,
   RefreshCw,
   Server,
+  Zap,
 } from "lucide-react";
 
 import { useTRPC } from "@karakeep/shared-react/trpc";
@@ -27,6 +29,8 @@ import type { WxmpTask } from "@karakeep/shared/types/integrations";
 const DEFAULT_WXMP_URL = "http://192.168.1.8:5200";
 const DEFAULT_MINIO_ENDPOINT = "http://192.168.1.8:9000";
 const DEFAULT_MINIO_BUCKET = "karakeep-staging";
+const DEFAULT_BUGPK_BASE_URL = "https://api.bugpk.cn";
+const DEFAULT_BUGPK_TIMEOUT_SECS = 30;
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -167,11 +171,21 @@ export default function WxmpService() {
     accessKey: "",
     secretKey: "",
   });
+  const [bugpk, setBugpk] = useState({
+    baseUrl: DEFAULT_BUGPK_BASE_URL,
+    apiKey: "",
+    enabled: true,
+    timeoutSecs: String(DEFAULT_BUGPK_TIMEOUT_SECS),
+  });
   const [wxmpTest, setWxmpTest] = useState<{
     ok: boolean;
     message: string;
   } | null>(null);
   const [minioTest, setMinioTest] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+  const [bugpkTest, setBugpkTest] = useState<{
     ok: boolean;
     message: string;
   } | null>(null);
@@ -190,12 +204,30 @@ export default function WxmpService() {
       endpoint: config.minio.endpoint || DEFAULT_MINIO_ENDPOINT,
       bucket: config.minio.bucket || DEFAULT_MINIO_BUCKET,
     }));
+    setBugpk((current) => ({
+      ...current,
+      baseUrl: config.bugpk.baseUrl || DEFAULT_BUGPK_BASE_URL,
+      enabled: config.bugpk.enabled,
+      timeoutSecs: String(
+        Math.max(1, Math.round(config.bugpk.timeoutMs / 1000)),
+      ),
+    }));
   }, [
     config?.wxmp.baseUrl,
     config?.wxmp.username,
     config?.minio.endpoint,
     config?.minio.bucket,
+    config?.bugpk.baseUrl,
+    config?.bugpk.enabled,
+    config?.bugpk.timeoutMs,
   ]);
+
+  const bugpkTimeoutMs = () => {
+    const secs = Number(bugpk.timeoutSecs);
+    return Number.isFinite(secs) && secs > 0
+      ? Math.min(120_000, Math.max(1_000, Math.round(secs * 1000)))
+      : DEFAULT_BUGPK_TIMEOUT_SECS * 1000;
+  };
 
   const refreshConfig = () =>
     queryClient.invalidateQueries(
@@ -257,6 +289,74 @@ export default function WxmpService() {
           password: "",
         });
         setWxmpTest(null);
+        toast({ description: t("admin.wxmp_service.cleared") });
+        void refreshConfig();
+      },
+      onError: (error) => {
+        toast({
+          variant: "destructive",
+          description: errorMessage(error),
+        });
+      },
+    }),
+  );
+
+  const saveBugpk = useMutation(
+    api.admin.integrations.saveBugpk.mutationOptions({
+      onSuccess: () => {
+        setBugpk((current) => ({ ...current, apiKey: "" }));
+        setBugpkTest(null);
+        toast({ description: t("admin.wxmp_service.saved") });
+        void refreshConfig();
+      },
+      onError: (error) => {
+        toast({
+          variant: "destructive",
+          description: errorMessage(error),
+        });
+      },
+    }),
+  );
+
+  const testBugpk = useMutation(
+    api.admin.integrations.testBugpk.mutationOptions({
+      onSuccess: (result) => {
+        setBugpkTest({
+          ok: result.ok,
+          message: result.ok
+            ? t("admin.wxmp_service.test_success")
+            : `${t("admin.wxmp_service.test_failed")}: ${result.error}`,
+        });
+        toast({
+          variant: result.ok ? undefined : "destructive",
+          description: result.ok
+            ? t("admin.wxmp_service.test_success")
+            : result.error,
+        });
+      },
+      onError: (error) => {
+        setBugpkTest({
+          ok: false,
+          message: `${t("admin.wxmp_service.test_failed")}: ${errorMessage(error)}`,
+        });
+        toast({
+          variant: "destructive",
+          description: errorMessage(error),
+        });
+      },
+    }),
+  );
+
+  const clearBugpk = useMutation(
+    api.admin.integrations.clearBugpk.mutationOptions({
+      onSuccess: () => {
+        setBugpk({
+          baseUrl: DEFAULT_BUGPK_BASE_URL,
+          apiKey: "",
+          enabled: true,
+          timeoutSecs: String(DEFAULT_BUGPK_TIMEOUT_SECS),
+        });
+        setBugpkTest(null);
         toast({ description: t("admin.wxmp_service.cleared") });
         void refreshConfig();
       },
@@ -535,6 +635,173 @@ export default function WxmpService() {
                 variant="ghost"
                 disabled={clearWxmp.isPending}
                 onClick={() => clearWxmp.mutate()}
+              >
+                {t("admin.wxmp_service.clear")}
+              </Button>
+            ) : null}
+          </div>
+        </AdminCard>
+
+        <AdminCard className="space-y-4">
+          <div>
+            <h2 className="flex items-center gap-2 font-semibold">
+              <Zap className="size-4 text-muted-foreground" />
+              {t("admin.wxmp_service.bugpk_title")}
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {t("admin.wxmp_service.bugpk_description")}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant={config?.bugpk.configured ? "secondary" : "outline"}>
+              {config?.bugpk.configured
+                ? t("admin.wxmp_service.configured")
+                : t("admin.wxmp_service.not_configured")}
+            </Badge>
+            <Badge variant={bugpk.enabled ? "default" : "outline"}>
+              {bugpk.enabled
+                ? t("admin.wxmp_service.bugpk_enabled")
+                : t("admin.wxmp_service.bugpk_disabled")}
+            </Badge>
+            {bugpkTest ? (
+              <Badge variant={bugpkTest.ok ? "default" : "destructive"}>
+                {bugpkTest.ok ? (
+                  <CheckCircle2 className="mr-1 size-3" />
+                ) : (
+                  <AlertCircle className="mr-1 size-3" />
+                )}
+                {bugpkTest.ok
+                  ? t("admin.wxmp_service.connected")
+                  : t("admin.wxmp_service.disconnected")}
+              </Badge>
+            ) : null}
+          </div>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="bugpk-base-url">
+                {t("admin.wxmp_service.bugpk_base_url")}
+              </Label>
+              <Input
+                id="bugpk-base-url"
+                value={bugpk.baseUrl}
+                onChange={(event) =>
+                  setBugpk((current) => ({
+                    ...current,
+                    baseUrl: event.target.value,
+                  }))
+                }
+                placeholder={DEFAULT_BUGPK_BASE_URL}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="bugpk-api-key">
+                {t("admin.wxmp_service.bugpk_api_key")}
+              </Label>
+              <PasswordInput
+                id="bugpk-api-key"
+                value={bugpk.apiKey}
+                onChange={(event) =>
+                  setBugpk((current) => ({
+                    ...current,
+                    apiKey: event.target.value,
+                  }))
+                }
+                placeholder={
+                  config?.bugpk.hasApiKey
+                    ? t(
+                        "admin.wxmp_service.bugpk_api_key_placeholder_configured",
+                        { hint: config.bugpk.apiKeyHint },
+                      )
+                    : t("admin.wxmp_service.bugpk_api_key_placeholder")
+                }
+                autoComplete="new-password"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="bugpk-timeout">
+                {t("admin.wxmp_service.bugpk_timeout")}
+              </Label>
+              <Input
+                id="bugpk-timeout"
+                type="number"
+                min={1}
+                max={120}
+                step={1}
+                value={bugpk.timeoutSecs}
+                onChange={(event) =>
+                  setBugpk((current) => ({
+                    ...current,
+                    timeoutSecs: event.target.value,
+                  }))
+                }
+              />
+              <p className="text-xs text-muted-foreground">
+                {t("admin.wxmp_service.bugpk_timeout_hint")}
+              </p>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <Label htmlFor="bugpk-enabled">
+                  {t("admin.wxmp_service.bugpk_enable_label")}
+                </Label>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {t("admin.wxmp_service.bugpk_enable_hint")}
+                </p>
+              </div>
+              <Switch
+                id="bugpk-enabled"
+                checked={bugpk.enabled}
+                onCheckedChange={(checked) =>
+                  setBugpk((current) => ({ ...current, enabled: checked }))
+                }
+              />
+            </div>
+          </div>
+          {bugpkTest?.message ? (
+            <p
+              className={
+                bugpkTest.ok
+                  ? "text-sm text-muted-foreground"
+                  : "text-sm text-destructive"
+              }
+            >
+              {bugpkTest.message}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              disabled={saveBugpk.isPending || !bugpk.baseUrl}
+              onClick={() =>
+                saveBugpk.mutate({
+                  baseUrl: bugpk.baseUrl,
+                  apiKey: bugpk.apiKey || undefined,
+                  enabled: bugpk.enabled,
+                  timeoutMs: bugpkTimeoutMs(),
+                })
+              }
+            >
+              {saveBugpk.isPending
+                ? t("admin.wxmp_service.saving")
+                : t("admin.wxmp_service.save")}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={testBugpk.isPending}
+              onClick={() =>
+                testBugpk.mutate({
+                  baseUrl: bugpk.baseUrl,
+                  apiKey: bugpk.apiKey || undefined,
+                  timeoutMs: bugpkTimeoutMs(),
+                })
+              }
+            >
+              {t("admin.wxmp_service.bugpk_test")}
+            </Button>
+            {config?.bugpk.configured ? (
+              <Button
+                variant="ghost"
+                disabled={clearBugpk.isPending}
+                onClick={() => clearBugpk.mutate()}
               >
                 {t("admin.wxmp_service.clear")}
               </Button>

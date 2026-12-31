@@ -109,6 +109,23 @@ export function toPublicIntegrationsConfig(
           username: "",
           hasPassword: false,
         },
+    bugpk: config.bugpk
+      ? {
+          configured: true,
+          baseUrl: config.bugpk.baseUrl,
+          apiKeyHint: maskSecret(config.bugpk.apiKey),
+          hasApiKey: true,
+          enabled: config.bugpk.enabled,
+          timeoutMs: config.bugpk.timeoutMs,
+        }
+      : {
+          configured: false,
+          baseUrl: "",
+          apiKeyHint: "",
+          hasApiKey: false,
+          enabled: true,
+          timeoutMs: 30_000,
+        },
     minio: config.minio
       ? {
           configured: true,
@@ -140,6 +157,10 @@ export function normalizeWxmpBaseUrl(baseUrl: string): string {
   return normalizeUrl(baseUrl);
 }
 
+export function normalizeBugPkBaseUrl(baseUrl: string): string {
+  return normalizeUrl(baseUrl);
+}
+
 export function normalizeMinioEndpoint(endpoint: string): string {
   return normalizeUrl(endpoint);
 }
@@ -157,7 +178,7 @@ export async function getStoredIntegrationsConfig(
     .where(eq(configTable.key, CONFIG_ROW_KEY))
     .limit(1);
   if (!row) {
-    return { wxmp: null, minio: null, videocaptioner: null };
+    return { wxmp: null, bugpk: null, minio: null, videocaptioner: null };
   }
 
   const plaintext = decryptIntegrationConfig(

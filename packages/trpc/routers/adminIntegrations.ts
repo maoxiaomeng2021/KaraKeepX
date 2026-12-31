@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { bookmarkPipelineRuns, bookmarkStage3Jobs } from "@karakeep/db/schema";
 import {
+  clearBugPkIntegration,
   clearMinioIntegration,
   clearVideoCaptionerIntegration,
   clearWxmpIntegration,
@@ -18,10 +19,12 @@ import {
   OpenAIQueue,
   preparePipelineStageRetry,
   QueuePriority,
+  saveBugPkIntegration,
   saveMinioIntegration,
   saveVideoCaptionerIntegration,
   saveWxmpIntegration,
   Stage3Queue,
+  testBugPkIntegration,
   testMinioIntegration,
   testVideoCaptionerIntegration,
   testWxmpIntegration,
@@ -31,10 +34,12 @@ import {
   zPipelineRunsResponseSchema,
   zPublicIntegrationsConfigSchema,
   zRetryPipelineStageSchema,
+  zSaveBugPkIntegrationSchema,
   zSaveMinioIntegrationSchema,
   zSaveVideoCaptionerIntegrationSchema,
   zSaveWxmpIntegrationSchema,
   zTaskPaginationQuerySchema,
+  zTestBugPkIntegrationSchema,
   zTestMinioIntegrationSchema,
   zTestVideoCaptionerIntegrationSchema,
   zTestWxmpIntegrationSchema,
@@ -86,6 +91,29 @@ export const adminIntegrationsRouter = router({
   clearWxmp: adminSystemProcedure
     .output(zPublicIntegrationsConfigSchema)
     .mutation(async ({ ctx }) => clearWxmpIntegration(ctx.db)),
+
+  saveBugpk: adminSystemProcedure
+    .input(zSaveBugPkIntegrationSchema)
+    .output(zPublicIntegrationsConfigSchema)
+    .mutation(async ({ input, ctx }) => {
+      try {
+        return await saveBugPkIntegration(ctx.db, input);
+      } catch (error) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: errorMessage(error),
+        });
+      }
+    }),
+
+  clearBugpk: adminSystemProcedure
+    .output(zPublicIntegrationsConfigSchema)
+    .mutation(async ({ ctx }) => clearBugPkIntegration(ctx.db)),
+
+  testBugpk: adminSystemProcedure
+    .input(zTestBugPkIntegrationSchema)
+    .output(zConnectionTestResult)
+    .mutation(async ({ input, ctx }) => testBugPkIntegration(ctx.db, input)),
 
   saveMinio: adminSystemProcedure
     .input(zSaveMinioIntegrationSchema)

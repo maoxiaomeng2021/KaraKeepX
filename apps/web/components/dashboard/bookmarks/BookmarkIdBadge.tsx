@@ -1,0 +1,101 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { useTranslation } from "@/lib/i18n/client";
+import { cn } from "@/lib/utils";
+import { Check, Copy } from "lucide-react";
+
+import { CARD_META_CLASS } from "./icons";
+
+async function writeClipboard(text: string): Promise<void> {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+
+  // navigator.clipboard is unavailable on plain http origins; fall back to the
+  // legacy selection-based copy command so LAN deployments still work.
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.setAttribute("readonly", "");
+  textarea.style.position = "fixed";
+  textarea.style.top = "-9999px";
+  textarea.style.opacity = "0";
+  document.body.appendChild(textarea);
+  textarea.select();
+  const copied = document.execCommand("copy");
+  document.body.removeChild(textarea);
+  if (!copied) {
+    throw new Error("Copy command was rejected");
+  }
+}
+
+/**
+ * Shows only the trailing 8 characters of a bookmark id. The copy button
+ * always writes the full id so it can be pasted into logs or support threads.
+ */
+export default function BookmarkIdBadge({
+  bookmarkId,
+  className,
+}: {
+  bookmarkId: string;
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  const resetTimer = useRef<number | null>(null);
+  const shortId = bookmarkId.length > 8 ? bookmarkId.slice(-8) : bookmarkId;
+
+  useEffect(() => {
+    return () => {
+      if (resetTimer.current !== null) {
+        window.clearTimeout(resetTimer.current);
+      }
+    };
+  }, []);
+
+  const handleCopy = async (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    try {
+      await writeClipboard(bookmarkId);
+      setCopied(true);
+      toast.success(t("toasts.bookmarks.bookmark_id_copied"));
+      if (resetTimer.current !== null) {
+        window.clearTimeout(resetTimer.current);
+      }
+      resetTimer.current = window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error(t("toasts.bookmarks.bookmark_id_copy_failed"));
+    }
+  };
+
+  return (
+    <span
+      className={cn(
+        "inline-flex min-w-0 items-center gap-0.5 whitespace-nowrap",
+        CARD_META_CLASS,
+        className,
+      )}
+      data-bookmark-id={bookmarkId}
+    >
+      <span className="truncate font-mono" title={bookmarkId}>
+        {shortId}
+      </span>
+      <button
+        type="button"
+        onClick={handleCopy}
+        aria-label={t("actions.copy_bookmark_id")}
+        title={t("actions.copy_bookmark_id")}
+        className="-my-1 inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 max-sm:size-8"
+      >
+        {copied ? (
+          <Check aria-hidden className="size-3" />
+        ) : (
+          <Copy aria-hidden className="size-3" />
+        )}
+      </button>
+    </span>
+  );
+}

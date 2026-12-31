@@ -38,6 +38,12 @@ describe("public integration configuration", () => {
         username: "admin",
         password: "wxmp-password",
       },
+      bugpk: {
+        baseUrl: "https://api.bugpk.cn",
+        apiKey: "bp_live_test_secret",
+        enabled: true,
+        timeoutMs: 30_000,
+      },
       minio: {
         endpoint: "http://192.168.1.8:9000",
         bucket: "karakeep-staging",
@@ -55,6 +61,14 @@ describe("public integration configuration", () => {
       username: "admin",
       hasPassword: true,
     });
+    expect(publicConfig.bugpk).toEqual({
+      configured: true,
+      baseUrl: "https://api.bugpk.cn",
+      apiKeyHint: "bp••••et",
+      hasApiKey: true,
+      enabled: true,
+      timeoutMs: 30_000,
+    });
     expect(publicConfig.minio).toEqual({
       configured: true,
       endpoint: "http://192.168.1.8:9000",
@@ -68,5 +82,6 @@ describe("public integration configuration", () => {
     });
     expect(JSON.stringify(publicConfig)).not.toContain("wxmp-password");
     expect(JSON.stringify(publicConfig)).not.toContain("minio-secret");
+    expect(JSON.stringify(publicConfig)).not.toContain("bp_live_test_secret");
   });
 });

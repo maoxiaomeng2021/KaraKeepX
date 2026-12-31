@@ -145,7 +145,8 @@
     "replace_banner": "替换横幅",
     "add_banner": "添加横幅",
     "download": "下载",
-    "rename": "重命名"
+    "rename": "重命名",
+    "copy_bookmark_id": "复制完整书签 ID"
   },
   "settings": {
     "back_to_app": "返回应用",
@@ -1185,7 +1186,20 @@
       "create_bucket": "创建 Bucket",
       "bucket_created": "Bucket 已创建",
       "bucket_exists": "Bucket 已存在",
-      "bucket_create_failed": "创建 Bucket 失败"
+      "bucket_create_failed": "创建 Bucket 失败",
+      "bugpk_title": "BugPk 解析（优先）",
+      "bugpk_description": "阶段 2 优先调用 BugPk 解析并直接下载媒体；失败时自动降级到 wxmp。仅对 Bilibili、小红书启用。",
+      "bugpk_enabled": "已启用",
+      "bugpk_disabled": "已停用",
+      "bugpk_base_url": "BugPk 接口地址",
+      "bugpk_api_key": "API Key",
+      "bugpk_api_key_placeholder": "请输入 BugPk API Key",
+      "bugpk_api_key_placeholder_configured": "已配置（{{hint}}），留空保持不变",
+      "bugpk_timeout": "请求超时（秒）",
+      "bugpk_timeout_hint": "仅作用于 BugPk 解析请求，范围 1–120 秒，默认 30 秒。",
+      "bugpk_enable_label": "启用 BugPk 优先解析",
+      "bugpk_enable_hint": "关闭后阶段 2 直接走 wxmp，配置仍保留。",
+      "bugpk_test": "测试 BugPk"
     },
     "video_captioner_service": {
       "nav": "VideoCaptioner RPC",
@@ -1668,7 +1682,9 @@
       "preserve_pdf": "正在保存 PDF",
       "preserve_video": "视频下载已加入队列",
       "update_banner": "横幅已更新",
-      "uploading_banner": "正在上传横幅..."
+      "uploading_banner": "正在上传横幅...",
+      "bookmark_id_copied": "书签 ID 已复制",
+      "bookmark_id_copy_failed": "无法复制书签 ID"
     },
     "lists": {
       "created": "列表已创建",

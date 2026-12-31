@@ -1,3 +1,4 @@
+export * from "./bugpk";
 export * from "./config";
 export * from "./minio";
 export * from "./service";
