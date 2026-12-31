@@ -92,7 +92,7 @@ function runBadgeVariant(status: string): BadgeProps["variant"] {
 }
 
 function stageBadgeVariant(status: PipelineStageStatus): BadgeProps["variant"] {
-  if (status === "failed" || status === "cancelled") return "destructive";
+  if (status === "failed") return "destructive";
   if (status === "completed") return "secondary";
   if (status === "running") return "default";
   return "outline";
@@ -171,6 +171,10 @@ function StageCard({
     stage.outputJson && Object.keys(stage.outputJson).length > 0
       ? JSON.stringify(stage.outputJson, null, 2)
       : null;
+  const skipReason =
+    stage.status === "cancelled" && typeof stage.outputJson?.reason === "string"
+      ? stage.outputJson.reason
+      : null;
 
   return (
     <div className="flex min-w-0 flex-col rounded-lg border bg-background/50 p-3">
@@ -213,6 +217,11 @@ function StageCard({
       {stage.error ? (
         <p className="mt-2 break-words text-xs text-destructive">
           {stage.error}
+        </p>
+      ) : null}
+      {skipReason ? (
+        <p className="mt-2 break-words text-xs text-muted-foreground">
+          {skipReason}
         </p>
       ) : null}
 

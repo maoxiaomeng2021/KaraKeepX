@@ -1,4 +1,4 @@
-import { escapeHtml } from "@karakeep/shared/utils/htmlUtils";
+import { escapeHtml } from "@karakeep/shared/utils/escapeHtml";
 import { createWxmpClient } from "@karakeep/shared-server";
 
 import type { CrawlContext } from "../../common";

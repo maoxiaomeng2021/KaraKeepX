@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   checkVideoCaptionerOnline,
+  createVideoCaptionerUploadTask,
   createVideoCaptionerUrlTask,
   fetchVideoCaptionerFile,
   fetchVideoCaptionerTaskPage,
@@ -129,6 +130,46 @@ describe("VideoCaptioner task helpers", () => {
       language: "zh",
     });
     expect(result.taskId).toBe(7);
+    expect(result.task.state).toBe("queued");
+  });
+
+  it("uploads a local video to the RPC service with traceId", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      jsonResponse({
+        success: true,
+        tasks: [
+          {
+            task_id: 9,
+            state: "queued",
+            trace_id: "karakeep:stage3:bookmark-1",
+          },
+        ],
+      }),
+    );
+
+    const result = await createVideoCaptionerUploadTask(
+      {
+        baseUrl: "http://192.168.1.10:5055/",
+        file: Buffer.from("video-bytes"),
+        fileName: "stage3-source.mp4",
+        contentType: "video/mp4",
+        traceId: "karakeep:stage3:bookmark-1",
+        language: "zh",
+      },
+      fetchMock,
+    );
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "http://192.168.1.10:5055/api/tasks/upload",
+    );
+    const request = fetchMock.mock.calls[0]?.[1];
+    expect(request?.method).toBe("POST");
+    expect(request?.body).toBeInstanceOf(FormData);
+    const form = request?.body as FormData;
+    expect(form.get("traceId")).toBe("karakeep:stage3:bookmark-1");
+    expect(form.get("language")).toBe("zh");
+    expect(form.getAll("files")).toHaveLength(1);
+    expect(result.taskId).toBe(9);
     expect(result.task.state).toBe("queued");
   });
 

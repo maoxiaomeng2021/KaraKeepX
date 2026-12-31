@@ -16,6 +16,7 @@ import {
   addLogFields,
   ASSET_TYPES,
   createPresignedMinioGetUrl,
+  createVideoCaptionerUploadTask,
   createVideoCaptionerUrlTask,
   fetchVideoCaptionerFile,
   getStoredIntegrationsConfig,
@@ -23,6 +24,7 @@ import {
   newAssetId,
   OpenAIQueue,
   QuotaService,
+  readAsset,
   saveAssetFromFile,
   silentDeleteAsset,
   Stage3Queue,
@@ -61,7 +63,7 @@ type Stage3JobStatus =
   | "failed";
 
 interface PersistedArtifact {
-  kind: "sourceVideo" | "audio" | "subtitles" | "transcript";
+  kind: "sourceVideo" | "audio" | "subtitles" | "captions" | "transcript";
   fileName: string;
   contentType: string;
   sizeBytes: number;
@@ -178,8 +180,8 @@ async function updateStage3Job(
 async function prepareStage3JobRow(input: {
   bookmarkId: string;
   provider: string;
-  bucket: string;
-  objectKey: string;
+  bucket: string | null;
+  objectKey: string | null;
   traceId: string;
 }): Promise<{
   jobRowId: string;
@@ -357,7 +359,7 @@ export class Stage3Worker {
 }
 
 async function runStage3(job: DequeuedJob<ZStage3Request>) {
-  const { bookmarkId, provider, pipelineRunId } = job.data;
+  const { bookmarkId, provider, pipelineRunId, reusedVideoAssetId } = job.data;
   addLogFields<"stage3Worker.run">({
     "bookmark.id": bookmarkId,
     "stage3.provider": provider,
@@ -398,6 +400,41 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
       throw new Error(`书签不存在: ${bookmarkId}`);
     }
 
+    let reusedVideo: {
+      data: Buffer;
+      contentType: string;
+      fileName: string;
+    } | null = null;
+    if (reusedVideoAssetId) {
+      const assetRow = await db.query.assets.findFirst({
+        where: and(
+          eq(assets.id, reusedVideoAssetId),
+          eq(assets.bookmarkId, bookmarkId),
+          eq(assets.userId, bookmark.userId),
+        ),
+      });
+      if (!assetRow || assetRow.assetType !== AssetTypes.LINK_VIDEO) {
+        throw new Error(`复用的阶段二视频附件不存在: ${reusedVideoAssetId}`);
+      }
+      const stored = await readAsset({
+        userId: bookmark.userId,
+        assetId: reusedVideoAssetId,
+      });
+      if (stored.asset.byteLength === 0) {
+        throw new Error(`复用的阶段二视频附件为空: ${reusedVideoAssetId}`);
+      }
+      reusedVideo = {
+        data: stored.asset,
+        contentType:
+          assetRow.contentType ?? stored.metadata.contentType ?? "video/mp4",
+        fileName:
+          assetRow.fileName ?? stored.metadata.fileName ?? "stage3-source.mp4",
+      };
+      logger.info(
+        `[Stage3][${job.id}] Reusing cached local video asset ${reusedVideoAssetId} for bookmark ${bookmarkId}`,
+      );
+    }
+
     const integrations = await getStoredIntegrationsConfig(db);
     if (!integrations.minio) {
       throw new Error("MinIO 尚未在管理员页面配置");
@@ -410,8 +447,8 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
     const prepared = await prepareStage3JobRow({
       bookmarkId,
       provider,
-      bucket: enrichment.bucket,
-      objectKey: enrichment.objectKey,
+      bucket: reusedVideo ? null : enrichment.bucket,
+      objectKey: reusedVideo ? null : enrichment.objectKey,
       traceId,
     });
     jobRowId = prepared.jobRowId;
@@ -438,17 +475,29 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
     }
 
     if (!rpcTaskId) {
-      presignedUrl = await createPresignedMinioGetUrl(
-        integrations.minio,
-        enrichment.objectKey,
-        RPC_PRESIGN_TTL_SEC,
-      );
-      const created = await createVideoCaptionerUrlTask({
-        baseUrl: integrations.videocaptioner.baseUrl,
-        url: presignedUrl,
-        traceId: prepared.traceId,
-        language: "zh",
-      });
+      let created: { taskId: number; task: VideoCaptionerTask };
+      if (reusedVideo) {
+        created = await createVideoCaptionerUploadTask({
+          baseUrl: integrations.videocaptioner.baseUrl,
+          file: reusedVideo.data,
+          fileName: reusedVideo.fileName,
+          contentType: reusedVideo.contentType,
+          traceId: prepared.traceId,
+          language: "zh",
+        });
+      } else {
+        presignedUrl = await createPresignedMinioGetUrl(
+          integrations.minio,
+          enrichment.objectKey,
+          RPC_PRESIGN_TTL_SEC,
+        );
+        created = await createVideoCaptionerUrlTask({
+          baseUrl: integrations.videocaptioner.baseUrl,
+          url: presignedUrl,
+          traceId: prepared.traceId,
+          language: "zh",
+        });
+      }
       rpcTaskId = created.taskId;
       await updateStage3Job(jobRowId, {
         status: "processing",
@@ -527,36 +576,84 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
     );
 
     const rawSrtPath = path.join(tempDir, "subtitles.raw.srt");
-    let asrEmpty = rpcFailed || !task.raw_subtitle_path;
-    let asrError = rpcFailed
-      ? rpcError
-      : asrEmpty
-        ? "RPC 任务未产出 raw_subtitle_path"
-        : null;
-    if (!rpcFailed && task.raw_subtitle_path) {
-      try {
-        const subtitleBytes = await streamRpcFile(
-          integrations.videocaptioner.baseUrl,
-          rpcTaskId!,
-          "raw_subtitle_path",
-          rawSrtPath,
-          true,
-        );
-        asrEmpty = subtitleBytes === 0;
-        if (asrEmpty) {
-          asrError = task.summary_error ?? "VideoCaptioner 返回的 ASR 字幕为空";
+    const finalSrtPath = path.join(tempDir, "subtitles.final.srt");
+    const captionsPath = path.join(tempDir, "captions.ass");
+    let subtitlePath: string | null = null;
+    let subtitleSource: "final" | "raw" | null = null;
+    let captionsAvailable = false;
+    let asrError: string | null = rpcFailed ? rpcError : null;
+    const videocaptionerBaseUrl = integrations.videocaptioner.baseUrl;
+
+    if (!rpcFailed) {
+      const fetchSubtitle = async (
+        field:
+          | "raw_subtitle_path"
+          | "translated_subtitle_path"
+          | "ass_subtitle_path",
+        destination: string,
+        label: string,
+      ): Promise<boolean> => {
+        if (!task[field]) {
+          return false;
         }
-      } catch (error) {
-        asrEmpty = true;
-        asrError = error instanceof Error ? error.message : String(error);
-        logger.warn(
-          `[Stage3][${job.id}] 下载 RPC 字幕失败，将按空 ASR 继续: ${asrError}`,
-        );
+        try {
+          const bytes = await streamRpcFile(
+            videocaptionerBaseUrl,
+            rpcTaskId!,
+            field,
+            destination,
+            true,
+          );
+          if (bytes > 0) {
+            return true;
+          }
+          logger.warn(
+            `[Stage3][${job.id}] RPC ${label}为空，跳过: ${task[field]}`,
+          );
+        } catch (error) {
+          logger.warn(
+            `[Stage3][${job.id}] 下载 RPC ${label}失败，跳过: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        }
+        return false;
+      };
+
+      // Karakeep 附件应展示 VideoCaptioner 的最终字幕；raw 只在 final 缺失时兜底，
+      // 并把来源写进 metadata，避免把未润色的 ASR 冒充成最终产物。
+      if (
+        await fetchSubtitle(
+          "translated_subtitle_path",
+          finalSrtPath,
+          "最终字幕",
+        )
+      ) {
+        subtitlePath = finalSrtPath;
+        subtitleSource = "final";
+      } else if (
+        await fetchSubtitle("raw_subtitle_path", rawSrtPath, "原始字幕")
+      ) {
+        subtitlePath = rawSrtPath;
+        subtitleSource = "raw";
+      } else {
+        asrError =
+          task.raw_subtitle_path || task.translated_subtitle_path
+            ? "VideoCaptioner 返回的字幕为空"
+            : (task.summary_error ?? "RPC 任务未产出可用字幕路径");
       }
+
+      captionsAvailable = await fetchSubtitle(
+        "ass_subtitle_path",
+        captionsPath,
+        "样式 ASS 字幕",
+      );
     }
-    const srtText = asrEmpty
-      ? ""
-      : await fs.promises.readFile(rawSrtPath, "utf8");
+
+    let asrEmpty = !subtitlePath;
+    const srtText = subtitlePath
+      ? await fs.promises.readFile(subtitlePath, "utf8")
+      : "";
     const segments = parseSrtText(srtText);
     const transcript = segments.join("\n").trim();
     if (asrEmpty) {
@@ -568,12 +665,15 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
       asrError = "字幕转写稿为空";
     }
     const transcriptPath = path.join(tempDir, "transcript.txt");
-    if (!asrEmpty) {
+    if (transcript) {
       await fs.promises.writeFile(transcriptPath, `${transcript}\n`, "utf8");
     }
 
     const videoExt = safeVideoExtension(
-      enrichment.fileName ?? task.video_path ?? enrichment.objectKey,
+      reusedVideo?.fileName ??
+        enrichment.fileName ??
+        task.video_path ??
+        enrichment.objectKey,
     );
     const sourcePath = path.join(tempDir, `stage3-source${videoExt}`);
     let sourceSize: number | null = null;
@@ -587,9 +687,16 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
         );
       } catch (error) {
         logger.warn(
-          `[Stage3][${job.id}] 从 RPC 下载源视频失败，改用 MinIO 链接: ${error instanceof Error ? error.message : String(error)}`,
+          `[Stage3][${job.id}] 从 RPC 下载源视频失败，将改用本地缓存视频或 MinIO 链接: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
+    }
+    if (sourceSize === null && reusedVideo) {
+      await fs.promises.writeFile(sourcePath, reusedVideo.data);
+      sourceSize = reusedVideo.data.byteLength;
+      logger.info(
+        `[Stage3][${job.id}] Reused cached video bytes for bookmark ${bookmarkId}`,
+      );
     }
     if (sourceSize === null) {
       presignedUrl ??= await createPresignedMinioGetUrl(
@@ -669,11 +776,11 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
       });
     }
 
-    if (!asrEmpty) {
+    if (!asrEmpty && subtitlePath) {
       const subtitlesArtifact = await persistArtifact({
         userId: bookmark.userId,
         bookmarkId,
-        filePath: rawSrtPath,
+        filePath: subtitlePath,
         fileName: "stage3-subtitles.srt",
         contentType: ASSET_TYPES.APPLICATION_SUBRIP,
         assetType: AssetTypes.USER_UPLOADED,
@@ -701,6 +808,23 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
       });
     }
 
+    if (captionsAvailable) {
+      const captionsArtifact = await persistArtifact({
+        userId: bookmark.userId,
+        bookmarkId,
+        filePath: captionsPath,
+        fileName: "stage3-captions.ass",
+        contentType: ASSET_TYPES.TEXT_PLAIN,
+        assetType: AssetTypes.USER_UPLOADED,
+      });
+      persisted.push({
+        kind: "captions",
+        fileName: "stage3-captions.ass",
+        contentType: ASSET_TYPES.TEXT_PLAIN,
+        ...captionsArtifact,
+      });
+    }
+
     const metadataPath = path.join(tempDir, "stage3-metadata.json");
     const metadata = {
       schemaVersion: 1,
@@ -717,9 +841,10 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
         fileName: enrichment.fileName ?? null,
         sizeBytes: enrichment.sizeBytes ?? null,
         sha256: enrichment.sha256 ?? null,
+        reusedVideoAssetId: reusedVideoAssetId ?? null,
       },
       videocaptioner: {
-        mode: "rpc-url",
+        mode: reusedVideo ? "rpc-upload" : "rpc-url",
         rpcTaskId,
         rpcTraceId: task.trace_id ?? prepared.traceId,
         rpcState: task.state,
@@ -731,6 +856,8 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
             : null,
         language: "zh",
         subtitleCount: segments.length,
+        subtitleSource,
+        captionsAvailable,
         asrEmpty,
         asrError,
         audioAvailable: Boolean(audioPath),
@@ -771,7 +898,7 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
     });
 
     const pipelineStageStatus =
-      rpcFailed || asrEmpty ? "degraded" : "completed";
+      rpcFailed || (asrEmpty && !captionsAvailable) ? "degraded" : "completed";
     await completePipelineStage({
       runId: pipelineRunId,
       stage: 3,
@@ -782,6 +909,8 @@ async function runStage3(job: DequeuedJob<ZStage3Request>) {
         rpcState: task.state,
         rpcFailed,
         rpcError,
+        subtitleSource,
+        captionsAvailable,
         asrEmpty,
         asrError,
         subtitleCount: segments.length,

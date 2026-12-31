@@ -19,6 +19,7 @@ import {
 } from "@/components/settings/settings-list";
 import { UserProfileHeader } from "@/components/settings/UserProfileHeader";
 import { Text } from "@/components/ui/Text";
+import { parseAppBuildInfo } from "@/lib/buildInfo";
 import { useClientConfig } from "@/lib/client-config";
 import { useServerVersion } from "@/lib/hooks";
 import { getSystemLanguage } from "@/lib/i18n";
@@ -41,6 +42,7 @@ import { useTRPC } from "@karakeep/shared-react/trpc";
 export default function Settings() {
   const router = useRouter();
   const api = useTRPC();
+  const buildInfo = parseAppBuildInfo(Constants.expoConfig);
   const { logout } = useSession();
   const { settings, isLoading } = useAppSettings();
   const { t } = useTranslation();
@@ -226,9 +228,23 @@ export default function Settings() {
           onPress={() => router.push("/test-connection")}
         />
         <SettingsSeparator />
+        <SettingsNavigationRow
+          label={t("app_update.title")}
+          onPress={() => router.push("/dashboard/settings/app-update")}
+        />
+        <SettingsSeparator />
         <SettingsValueRow
           label={t("settings.app_version")}
-          value={Constants.expoConfig?.version ?? t("settings.unknown_version")}
+          value={
+            buildInfo.versionCode
+              ? `v${buildInfo.version} (${buildInfo.versionCode})`
+              : `v${buildInfo.version}`
+          }
+        />
+        <SettingsSeparator />
+        <SettingsValueRow
+          label={t("settings.build_version")}
+          value={buildInfo.commitShortSha ?? t("settings.unknown_version")}
         />
         {serverVersion && serverVersion.toLowerCase() !== "unknown" ? (
           <>

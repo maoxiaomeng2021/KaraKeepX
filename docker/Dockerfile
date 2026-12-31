@@ -2,12 +2,14 @@
 # 1.19 for COPY --exclude, so builds don't depend on the frontend bundled with
 # the local Docker Engine.
 
-# Tracks the latest Node.js 24 release so security fixes land on the next
+# Tracks the latest Node.js 26 release so security fixes land on the next
 # build. Pass --build-arg NODE_VERSION=<x.y.z> to pin an exact release.
-ARG NODE_VERSION=24
+ARG NODE_VERSION=26
 
 ################# Monolith Builder ##############
-FROM rust:1-bookworm AS monolith_builder
+# Pinned by digest: a new image under the same tag would recompile monolith,
+# which takes minutes, for the same version. Nothing else from it is shipped.
+FROM rust:1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d AS monolith_builder
 
 # Pinned so that a new (or hijacked) crates.io release doesn't silently end up
 # in the image. Bump deliberately: https://crates.io/crates/monolith
@@ -27,9 +29,8 @@ WORKDIR /app
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 
-# Keep Corepack current enough to verify modern pnpm release signatures.
-# Pinned so the build doesn't pick up whatever corepack was published last.
-RUN npm install -g corepack@0.36.0 && corepack enable pnpm
+# pnpm switches itself to the version pinned in package.json's packageManager.
+RUN npm install -g pnpm@11
 
 RUN apt-get update \
     && apt-get install --no-install-recommends -y \
@@ -62,7 +63,10 @@ COPY ./patches ./patches
 
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
-RUN pnpm install --frozen-lockfile
+# pnpm caches over 1GB of registry metadata, to check the lockfile against the
+# trust policy. The mount keeps it out of the layer, which every build that
+# compiles an app has to pull.
+RUN --mount=type=cache,target=/root/.cache/pnpm pnpm install --frozen-lockfile
 
 # `pnpm exec`/`pnpm run` first check node_modules against the workspace and
 # install if they differ, which fails mid-way here (EXDEV across image layers).
@@ -86,7 +90,14 @@ ENV pnpm_config_verify_deps_before_run=error
 # this (large) layer cached across code changes.
 FROM base AS workers_deps
 
-RUN CI=true pnpm deploy --node-linker=isolated --legacy --filter @karakeep/workers --prod /prod/workers
+# inject_workspace_packages lets pnpm deploy from the lockfile instead of
+# resolving every version again. By default pnpm hard links files from its store,
+# which is slow here: overlayfs first copies each one up from the layer below.
+RUN --mount=type=cache,target=/root/.cache/pnpm \
+    CI=true \
+    pnpm_config_inject_workspace_packages=true \
+    pnpm_config_package_import_method=copy \
+    pnpm deploy --node-linker=isolated --filter @karakeep/workers --prod /prod/workers
 
 ################# Server packages ##############
 # The workspace packages shared by the web app, the workers and the cli.
@@ -125,7 +136,9 @@ FROM server_packages AS web_builder
 
 COPY tooling/tailwind ./tooling/tailwind
 COPY packages/api ./packages/api
+COPY packages/sdk ./packages/sdk
 COPY packages/shared-react ./packages/shared-react
+COPY apps/mcp ./apps/mcp
 COPY apps/web ./apps/web
 
 RUN (cd apps/web && pnpm exec next build --experimental-build-mode compile)
@@ -176,16 +189,24 @@ EXPOSE 3000
 ######################
 # Install runtime deps
 ######################
-# ca-certificates, wget and xz-utils are for s6-overlay; curl for yt-dlp.
+# ca-certificates, wget and xz-utils are for s6-overlay; curl for yt-dlp;
+# libjemalloc2 for the web server (see svc-web/run), linked to a fixed path
+# since the library's directory depends on the architecture; poppler-utils
+# (pdftoppm) renders PDF screenshots, with fonts-urw-base35 standing in for
+# the standard PDF fonts and poppler-data for CJK text when a PDF doesn't
+# embed its fonts.
 RUN apt-get update \
     && apt-get install --no-install-recommends -y \
         ca-certificates \
         curl \
         ffmpeg \
-        ghostscript \
-        graphicsmagick \
+        fonts-urw-base35 \
+        libjemalloc2 \
+        poppler-data \
+        poppler-utils \
         wget \
         xz-utils \
+    && ln -s "$(dpkg -L libjemalloc2 | grep '/libjemalloc.so.2$')" /usr/local/lib/libjemalloc.so.2 \
     && rm -rf /var/lib/apt/lists/*
 
 ######################

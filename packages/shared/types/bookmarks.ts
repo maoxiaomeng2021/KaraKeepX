@@ -118,6 +118,7 @@ export const zAssetSchema = z.object({
   assetType: zAssetTypesSchema,
   fileName: z.string().nullish(),
   size: z.number().nullish(),
+  createdAt: z.date().nullish(),
 });
 
 export const zBookmarkedLinkSchema = z.object({
@@ -202,6 +203,9 @@ export const zBareBookmarkSchema = z.object({
   summary: z.string().nullish(),
   source: zBookmarkSourceSchema.nullish(),
   userId: z.string(),
+  pipelineStatus: z
+    .enum(["running", "completed", "failed", "cancelled"])
+    .nullish(),
 });
 
 export type ZBareBookmark = z.infer<typeof zBareBookmarkSchema>;
@@ -362,7 +366,19 @@ export const zSearchBookmarksCursor = z.discriminatedUnion("ver", [
 ]);
 export const zBookmarkSearchMode = z.enum(["fts", "semantic", "hybrid"]);
 export type ZBookmarkSearchMode = z.infer<typeof zBookmarkSearchMode>;
+const zBookmarkSearchScope = z.discriminatedUnion("type", [
+  z.object({
+    type: z.enum(["list", "tag"]),
+    id: z.string().min(1),
+    includeArchived: z.boolean().optional(),
+  }),
+  z.object({ type: z.literal("feed"), id: z.string().min(1) }),
+  z.object({ type: z.enum(["favourites", "archive"]) }),
+]);
+export type ZBookmarkSearchScope = z.infer<typeof zBookmarkSearchScope>;
+
 export const zSearchBookmarksRequestSchema = z.object({
+  scope: zBookmarkSearchScope.optional(),
   text: z.string(),
   limit: z.number().int().min(1).max(MAX_NUM_BOOKMARKS_PER_PAGE).optional(),
   cursor: zSearchBookmarksCursor.nullish(),

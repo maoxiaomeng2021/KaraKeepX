@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { formatLocalDate, normalizeI18nLanguage } from "./date-format";
+import {
+  formatCompactRelativeTime,
+  formatLocalDate,
+  normalizeI18nLanguage,
+} from "./date-format";
 
 describe("normalizeI18nLanguage", () => {
   it("normalizes app language identifiers for Intl", () => {
@@ -27,5 +31,28 @@ describe("formatLocalDate", () => {
     expect(formatLocalDate(date, "PPP", "not_a_locale")).toBe(
       "January 5, 2025",
     );
+  });
+});
+
+describe("formatCompactRelativeTime", () => {
+  const now = new Date("2025-01-05T15:42:00Z").getTime();
+
+  it("uses compact semantic labels", () => {
+    const ago = (seconds: number) => new Date(now - seconds * 1000);
+    expect(formatCompactRelativeTime(ago(20), "en", now)).toBe("now");
+    expect(formatCompactRelativeTime(ago(60), "en", now)).toBe("1m ago");
+    expect(formatCompactRelativeTime(ago(7 * 24 * 60 * 60), "en", now)).toBe(
+      "7d ago",
+    );
+    expect(formatCompactRelativeTime(ago(2 * 60 * 60), "zh", now)).toBe(
+      "2小时前",
+    );
+  });
+
+  it("falls back for malformed locale tags and invalid dates", () => {
+    expect(() =>
+      formatCompactRelativeTime(new Date(now - 60_000), "not_a_locale", now),
+    ).not.toThrow();
+    expect(formatCompactRelativeTime(new Date("invalid"), "en", now)).toBe("");
   });
 });

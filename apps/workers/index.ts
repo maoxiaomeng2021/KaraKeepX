@@ -35,6 +35,9 @@ let backupSchedulingWorker:
 let feedRefreshingWorker:
   | typeof import("./workers/feedWorker").FeedRefreshingWorker
   | undefined;
+let referralRewardWorker:
+  | typeof import("./workers/referralWorker").ReferralRewardWorker
+  | undefined;
 
 const workerBuilders = {
   crawler: async () => {
@@ -121,7 +124,7 @@ async function buildImportWorker() {
   return new ImportWorker();
 }
 
-type WorkerName = keyof typeof workerBuilders | "import";
+type WorkerName = keyof typeof workerBuilders | "import" | "referral";
 const enabledWorkers = new Set(serverConfig.workers.enabledWorkers);
 const disabledWorkers = new Set(serverConfig.workers.disabledWorkers);
 
@@ -139,7 +142,7 @@ function isWorkerEnabled(name: WorkerName) {
  * Runs the worker as a stateless remote sandbox (SANDBOX_REMOTE_SERVER_ENABLED):
  * no queues, database or asset store, just the HTTP API that other workers
  * (configured with SANDBOX_REMOTE_URL) hand their untrusted work to: the
- * crawling, the video downloads and the asset preprocessing.
+ * crawling, the video downloads, the asset preprocessing and the feed fetching.
  */
 async function runAsSandbox(token: string) {
   const { localCrawler } = await import("./workers/crawler/localCrawler");
@@ -205,6 +208,12 @@ async function main() {
     backupSchedulingWorker?.start();
   }
 
+  if (serverConfig.referrals.enabled && isWorkerEnabled("referral")) {
+    const { ReferralRewardWorker } = await import("./workers/referralWorker");
+    referralRewardWorker = ReferralRewardWorker;
+    referralRewardWorker.start();
+  }
+
   // Start import polling worker
   let importWorker = null;
   let importWorkerPromise: Promise<void> | null = null;
@@ -236,6 +245,7 @@ async function main() {
   if (workers.some((w) => w.name === "backup")) {
     backupSchedulingWorker?.stop();
   }
+  referralRewardWorker?.stop();
   if (importWorker) {
     importWorker.stop();
   }

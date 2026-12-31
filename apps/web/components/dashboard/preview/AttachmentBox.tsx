@@ -13,6 +13,7 @@ import FilePickerButton from "@/components/ui/file-picker-button";
 import { toast } from "@/components/ui/sonner";
 import LoadingSpinner from "@/components/ui/spinner";
 import { ASSET_TYPE_TO_ICON } from "@/lib/attachments";
+import { formatCompactRelativeTime, formatLocalDate } from "@/lib/date-format";
 import useUpload from "@/lib/hooks/upload-file";
 import { useTranslation } from "@/lib/i18n/client";
 import { cn, formatBytes } from "@/lib/utils";
@@ -35,11 +36,11 @@ import {
   ZAssetType,
   ZBookmark,
 } from "@karakeep/shared/types/bookmarks";
-import { getAssetUrl } from "@karakeep/shared/utils/assetUtils";
 import {
+  getAssetUrl,
   isAllowedToAttachAsset,
   isAllowedToDetachAsset,
-} from "@karakeep/trpc/lib/attachments";
+} from "@karakeep/shared/utils/assetUtils";
 
 import {
   DESTRUCTIVE_ICON_CONTROL_CLASS,
@@ -54,6 +55,33 @@ function attachmentName(
   return asset.assetType === "userUploaded" && asset.fileName
     ? asset.fileName
     : t(`preview.attachments.types.${asset.assetType}`);
+}
+
+function AttachmentAge({ date }: { date: Date }) {
+  const { i18n } = useTranslation();
+  const [now, setNow] = useState<number | null>(null);
+
+  useEffect(() => {
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  if (now === null) {
+    return null;
+  }
+  const label = formatCompactRelativeTime(date, i18n.language, now);
+  if (!label) {
+    return null;
+  }
+  return (
+    <span
+      className="mr-1 w-16 shrink-0 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground"
+      title={formatLocalDate(date, "PP, p", i18n.language)}
+    >
+      <time dateTime={date.toISOString()}>{label}</time>
+    </span>
+  );
 }
 
 const SPINNER = <LoadingSpinner className="size-4" />;
@@ -149,7 +177,7 @@ export default function AttachmentBox({
       },
     });
 
-  const { mutate: uploadAsset } = useUpload({
+  const { mutateAsync: uploadAsset } = useUpload({
     onError: (e) => {
       toast({
         description: e.error,
@@ -157,6 +185,21 @@ export default function AttachmentBox({
       });
     },
   });
+
+  // Awaited instead of using mutate() callbacks, which are dropped if this
+  // unmounts during the upload, such as on a resize or a switch of tabs.
+  const uploadThen = async (
+    file: File,
+    onUploaded: (assetId: string) => void,
+  ) => {
+    let assetId: string;
+    try {
+      ({ assetId } = await uploadAsset(file));
+    } catch {
+      return; // Reported by the upload's onError
+    }
+    onUploaded(assetId);
+  };
 
   bookmark.assets.sort((a, b) => a.assetType.localeCompare(b.assetType));
 
@@ -199,17 +242,15 @@ export default function AttachmentBox({
                         size="none"
                         className={ICON_CONTROL_CLASS}
                         onFileSelect={(file) =>
-                          uploadAsset(file, {
-                            onSuccess: (resp) => {
-                              attachAsset({
-                                bookmarkId: bookmark.id,
-                                asset: {
-                                  id: resp.assetId,
-                                  assetType: "bannerImage",
-                                },
-                              });
-                            },
-                          })
+                          uploadThen(file, (assetId) =>
+                            attachAsset({
+                              bookmarkId: bookmark.id,
+                              asset: {
+                                id: assetId,
+                                assetType: "bannerImage",
+                              },
+                            }),
+                          )
                         }
                       >
                         <ImagePlus className="size-4" />
@@ -228,17 +269,15 @@ export default function AttachmentBox({
                     size="none"
                     className={ICON_CONTROL_CLASS}
                     onFileSelect={(file) =>
-                      uploadAsset(file, {
-                        onSuccess: (resp) => {
-                          attachAsset({
-                            bookmarkId: bookmark.id,
-                            asset: {
-                              id: resp.assetId,
-                              assetType: "userUploaded",
-                            },
-                          });
-                        },
-                      })
+                      uploadThen(file, (assetId) =>
+                        attachAsset({
+                          bookmarkId: bookmark.id,
+                          asset: {
+                            id: assetId,
+                            assetType: "userUploaded",
+                          },
+                        }),
+                      )
                     }
                   >
                     <Paperclip className="size-4" />
@@ -302,11 +341,14 @@ export default function AttachmentBox({
                   {formatBytes(asset.size)}
                 </span>
               )}
+              {asset.createdAt ? (
+                <AttachmentAge date={asset.createdAt} />
+              ) : null}
               <IconTooltip label={t("actions.download")}>
                 <Link
                   aria-label={t("actions.download")}
                   target="_blank"
-                  href={getAssetUrl(asset.id)}
+                  href={getAssetUrl(asset.id, { download: true })}
                   className={cn(
                     buttonVariants({ variant: "ghost", size: "none" }),
                     ICON_CONTROL_CLASS,
@@ -332,15 +374,13 @@ export default function AttachmentBox({
                         size="none"
                         className={ICON_CONTROL_CLASS}
                         onFileSelect={(file) =>
-                          uploadAsset(file, {
-                            onSuccess: (resp) => {
-                              replaceAsset({
-                                bookmarkId: bookmark.id,
-                                oldAssetId: asset.id,
-                                newAssetId: resp.assetId,
-                              });
-                            },
-                          })
+                          uploadThen(file, (assetId) =>
+                            replaceAsset({
+                              bookmarkId: bookmark.id,
+                              oldAssetId: asset.id,
+                              newAssetId: assetId,
+                            }),
+                          )
                         }
                       >
                         <RefreshCw className="size-4" />

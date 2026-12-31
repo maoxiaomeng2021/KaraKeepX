@@ -1,4 +1,35 @@
+import { execSync } from "node:child_process";
+
 const IS_DEV = process.env.APP_VARIANT === "development";
+const APP_VERSION = "1.17.0";
+const ANDROID_VERSION_CODE = 64;
+
+function resolveCommitSha() {
+  const provided = process.env.KARAKEEP_BUILD_SHA?.trim();
+  if (provided) {
+    return provided;
+  }
+  try {
+    return execSync("git rev-parse HEAD", {
+      stdio: ["ignore", "pipe", "ignore"],
+    })
+      .toString()
+      .trim();
+  } catch {
+    return "";
+  }
+}
+
+const BUILD_COMMIT_SHA = resolveCommitSha();
+const BUILD_INFO = {
+  version: APP_VERSION,
+  versionCode: ANDROID_VERSION_CODE,
+  buildNumber: process.env.KARAKEEP_BUILD_NUMBER?.trim() || "",
+  commitSha: BUILD_COMMIT_SHA || "",
+  commitShortSha: BUILD_COMMIT_SHA ? BUILD_COMMIT_SHA.slice(0, 7) : "",
+  builtAt: process.env.KARAKEEP_BUILD_TIME?.trim() || new Date().toISOString(),
+  releaseTag: process.env.KARAKEEP_BUILD_TAG?.trim() || "",
+};
 
 export default {
   expo: {
@@ -12,7 +43,7 @@ export default {
           scheme: "karakeep",
         }),
     slug: "hoarder",
-    version: "1.16.0",
+    version: APP_VERSION,
     orientation: "portrait",
     icon: "./assets/icon.png",
     userInterfaceStyle: "automatic",
@@ -47,7 +78,7 @@ export default {
           NSAllowsArbitraryLoads: true,
         },
       },
-      buildNumber: "63",
+      buildNumber: "64",
     },
     android: {
       adaptiveIcon: {
@@ -68,7 +99,8 @@ export default {
       package: IS_DEV
         ? "app.hoarder.hoardermobile.dev"
         : "app.hoarder.hoardermobile",
-      versionCode: 63,
+      versionCode: ANDROID_VERSION_CODE,
+      permissions: ["android.permission.REQUEST_INSTALL_PACKAGES"],
     },
     plugins: [
       "./plugins/trust-local-certs.js",
@@ -77,17 +109,14 @@ export default {
       [
         "expo-share-intent",
         {
-          iosActivationRules: {
-            NSExtensionActivationSupportsWebURLWithMaxCount: 1,
-            NSExtensionActivationSupportsWebPageWithMaxCount: 1,
-            NSExtensionActivationSupportsImageWithMaxCount: 1,
-            NSExtensionActivationSupportsMovieWithMaxCount: 0,
-            NSExtensionActivationSupportsText: true,
-            NSExtensionActivationSupportsFileWithMaxCount: 10,
-            NSExtensionActivationRule:
-              'SUBQUERY (extensionItems, $extensionItem, SUBQUERY ($extensionItem.attachments, $attachment, SUBQUERY ($attachment.registeredTypeIdentifiers, $uti, $uti UTI-CONFORMS-TO "com.adobe.pdf" || $uti UTI-CONFORMS-TO "public.image" || $uti UTI-CONFORMS-TO "public.url" || $uti UTI-CONFORMS-TO "public.plain-text").@count >= 1).@count >= 1).@count >= 1',
-          },
-          androidIntentFilters: ["text/*", "image/*", "application/pdf"],
+          iosActivationRules:
+            'SUBQUERY (extensionItems, $extensionItem, SUBQUERY ($extensionItem.attachments, $attachment, SUBQUERY ($attachment.registeredTypeIdentifiers, $uti, $uti UTI-CONFORMS-TO "com.adobe.pdf" || $uti UTI-CONFORMS-TO "public.image" || $uti UTI-CONFORMS-TO "public.url" || $uti UTI-CONFORMS-TO "public.plain-text" || $uti UTI-CONFORMS-TO "public.json" || $uti UTI-CONFORMS-TO "public.html").@count >= 1).@count >= 1).@count >= 1',
+          androidIntentFilters: [
+            "text/*",
+            "image/*",
+            "application/json",
+            "application/pdf",
+          ],
         },
       ],
       "expo-secure-store",
@@ -133,6 +162,7 @@ export default {
       eas: {
         projectId: "d6d14643-ad43-4cd3-902a-92c5944d5e45",
       },
+      buildInfo: BUILD_INFO,
     },
   },
 };
