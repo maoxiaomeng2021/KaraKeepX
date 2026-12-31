@@ -152,6 +152,32 @@ function MetricCard({
   );
 }
 
+function stage2ResolverInfo(stage: PipelineStage): {
+  resolver: "bugpk" | "wxmp";
+  fallbackFromBugPk: boolean;
+  requestId: string | null;
+} | null {
+  if (stage.stage !== 2) return null;
+  const output = stage.outputJson;
+  if (!output) return null;
+  let resolver: "bugpk" | "wxmp" | null = null;
+  if (output.resolver === "bugpk" || output.resolver === "wxmp") {
+    resolver = output.resolver;
+  } else if (
+    typeof output.wxmpTaskId === "string" &&
+    output.wxmpTaskId.length > 0
+  ) {
+    // Runs recorded before the resolver field existed only carry a wxmp task.
+    resolver = "wxmp";
+  }
+  if (!resolver) return null;
+  return {
+    resolver,
+    fallbackFromBugPk: resolver === "wxmp" && output.fallbackFrom === "bugpk",
+    requestId: typeof output.requestId === "string" ? output.requestId : null,
+  };
+}
+
 function StageCard({
   runId,
   stage,
@@ -175,6 +201,7 @@ function StageCard({
     stage.status === "cancelled" && typeof stage.outputJson?.reason === "string"
       ? stage.outputJson.reason
       : null;
+  const resolverInfo = stage2ResolverInfo(stage);
 
   return (
     <div className="flex min-w-0 flex-col rounded-lg border bg-background/50 p-3">
@@ -213,6 +240,26 @@ function StageCard({
         </span>
         {stage.startedAt ? <span>{formatTime(stage.startedAt)}</span> : null}
       </div>
+
+      {resolverInfo ? (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+          <span>{t("admin.pipeline_service.resolver")}:</span>
+          <Badge
+            variant={resolverInfo.resolver === "bugpk" ? "default" : "outline"}
+          >
+            {resolverInfo.resolver === "bugpk"
+              ? t("admin.pipeline_service.resolver_bugpk")
+              : resolverInfo.fallbackFromBugPk
+                ? t("admin.pipeline_service.resolver_wxmp_fallback")
+                : t("admin.pipeline_service.resolver_wxmp")}
+          </Badge>
+          {resolverInfo.requestId ? (
+            <span className="break-all font-mono">
+              requestId {resolverInfo.requestId}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       {stage.error ? (
         <p className="mt-2 break-words text-xs text-destructive">

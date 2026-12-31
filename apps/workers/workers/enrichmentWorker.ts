@@ -1623,13 +1623,13 @@ async function enrichByProvider(
   addLogFields<"enrichmentWorker.run">({
     "enrichment.resolver": "wxmp",
   });
-  if (ctx.resolverAttempts.length > 0) {
-    result.stage2Output = {
-      ...result.stage2Output,
-      fallbackFrom: "bugpk",
-      attempts: ctx.resolverAttempts,
-    };
-  }
+  result.stage2Output = {
+    ...result.stage2Output,
+    resolver: "wxmp",
+    ...(ctx.resolverAttempts.length > 0
+      ? { fallbackFrom: "bugpk", attempts: ctx.resolverAttempts }
+      : {}),
+  };
   return result;
 }
 

@@ -41,7 +41,7 @@ import { switchCase } from "@karakeep/shared/utils/switch";
 import BookmarkActionBar, { FavouriteButton } from "./BookmarkActionBar";
 import BookmarkFavicon from "./BookmarkFavicon";
 import BookmarkFormattedCreatedAt from "./BookmarkFormattedCreatedAt";
-import BookmarkIdBadge from "./BookmarkIdBadge";
+import BookmarkIdBadge, { BookmarkIdCopyButton } from "./BookmarkIdBadge";
 import { getDisplayDomain } from "./FooterLinkURL";
 import {
   ArchivedActionIcon,
@@ -172,6 +172,7 @@ function BottomRow({
         </div>
       )}
       <div className="flex shrink-0 items-center">
+        <BookmarkIdCopyButton bookmarkId={bookmark.id} />
         {toolbar}
         <BookmarkActionBar bookmark={bookmark} hideFavourite={hideFavourite} />
       </div>
@@ -790,6 +791,10 @@ function CompactView({
           !isBulkEditEnabled && "z-[60]",
         )}
       >
+        <BookmarkIdCopyButton
+          bookmarkId={bookmark.id}
+          className="hidden sm:inline-flex"
+        />
         <CardToolbar bookmark={bookmark} inline starOnly />
         {/* A phone row can't fit these next to the title while selecting */}
         <div className={cn(isBulkEditEnabled && "max-sm:hidden")}>
